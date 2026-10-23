@@ -40,10 +40,15 @@ src/
 index.html            # Vite HTML template (loads Leaflet via CDN)
 vite.config.ts        # Vite dev server and build configuration
 vitest.config.js      # Testing configuration (JSDOM, coverage)
+eslint.config.mjs     # ESLint flat config (typescript-eslint, react-hooks)
 tailwind.config.js    # Tailwind configuration
 postcss.config.js     # PostCSS configuration
 components.json       # shadcn/ui configuration
 deploy.sh             # Production deploy script invoked via npm scripts
+Dockerfile            # Multi-stage build (Node build, nginx serve)
+nginx.conf            # nginx config used by the Docker image
+docs/                 # Agent workflow docs (issue tracker, triage labels, domain)
+.github/workflows/    # CI: lint, typecheck, test, build
 ```
 
 ## Getting Started
@@ -64,6 +69,7 @@ npm start           # Vite dev server with hot reload at http://localhost:3000
 npm run dev         # same as npm start (npm run serve is also an alias)
 npm run build       # create a production bundle in dist/
 npm run preview     # serve the production build locally
+npm run lint        # run ESLint
 ```
 
 ## Testing
@@ -93,14 +99,14 @@ There is no staging environment, so preview the production bundle locally with `
 - **Styling**: Tailwind CSS + PostCSS, shadcn/ui (class-variance-authority, clsx, tailwind-merge, tailwindcss-animate)
 - **Analysis**: Pure TypeScript modules in `src/core/` using Garmin's FIT SDK
 - **Mapping**: Leaflet + leaflet-polylinedecorator (loaded via CDN) with OpenStreetMap tiles
-- **Tooling**: Vite 7, Vitest, vite-plugin-static-copy
+- **Tooling**: Vite 7, Vitest, ESLint (typescript-eslint), vite-plugin-static-copy
 - **Icons**: Font Awesome 7 (imported via `@fortawesome/fontawesome-free`)
 
 ## Contributing
 
 1. Create a feature branch and install dependencies.
 2. Keep TypeScript happy (`npx tsc --noEmit` or your editor's TS integration helps catch errors early — `vite build` does not type-check).
-3. Run `npm test` before opening a PR; share screenshots for UI-visible tweaks.
+3. Run `npm run lint` and `npm test` before opening a PR; CI runs lint, typecheck, tests and build on every PR. Share screenshots for UI-visible tweaks.
 4. Mention breaking analysis changes or new configuration defaults in the PR description.
 
 ## License
