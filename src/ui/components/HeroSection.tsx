@@ -67,22 +67,22 @@ export function HeroSection({ onFileSelected, onExampleLoad, isLoading }: HeroSe
       <div className="relative z-10 mx-auto max-w-6xl px-6 pt-12 pb-8 sm:pt-20 sm:pb-12">
         <div className="text-center max-w-4xl mx-auto">
           {/* Main Headline */}
-          <h1 className="mt-2 text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-serif text-slate-900 opacity-0 animate-fade-up animate-delay-100">
+          <h1 className="mt-2 text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-serif text-slate-900">
             Find your <span className="text-blue-600 italic">faff time</span>
           </h1>
 
           {/* Subtitle */}
-          <p className="mt-6 text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed opacity-0 animate-fade-up animate-delay-200">
+          <p className="mt-6 text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
             Discover where you spent time stopped instead of riding.
           </p>
 
           {/* Definition */}
-          <p className="mt-4 text-sm text-slate-500 opacity-0 animate-fade-up animate-delay-300">
+          <p className="mt-4 text-sm text-slate-500">
             <span className="font-semibold text-slate-700">faff about</span> — to spend your time doing things that are not important instead of the thing that you should be doing
           </p>
 
           {/* CTA Buttons */}
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 opacity-0 animate-fade-up animate-delay-400">
+          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
             <input
               ref={fileInputRef}
               type="file"
@@ -129,13 +129,13 @@ export function HeroSection({ onFileSelected, onExampleLoad, isLoading }: HeroSe
           </div>
 
           {/* Trust indicators */}
-          <p className="mt-6 text-xs text-slate-400 opacity-0 animate-fade-up animate-delay-500">
+          <p className="mt-6 text-xs text-slate-400">
             Your files are processed locally in your browser. Nothing is uploaded to any server.
           </p>
         </div>
 
         {/* Preview Card */}
-        <div className="mt-16 sm:mt-20 opacity-0 animate-fade-up animate-delay-600">
+        <div className="mt-16 sm:mt-20">
           <div className="relative mx-auto max-w-4xl">
             {/* Floating card shadow/glow effect */}
             <div className="absolute inset-0 -bottom-4 bg-gradient-to-b from-blue-500/5 to-blue-500/10 rounded-3xl blur-2xl transform scale-[0.97]" />
