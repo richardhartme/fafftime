@@ -7,6 +7,7 @@ interface UseAnalysisResultParams {
   parsedFile: ParsedFileState | null;
   selectedRanges: TimeRange[];
   gapThreshold: number;
+  mergeDistanceMeters: number;
 }
 
 interface UseAnalysisResultReturn {
@@ -18,6 +19,7 @@ export function useAnalysisResult({
   parsedFile,
   selectedRanges,
   gapThreshold,
+  mergeDistanceMeters,
 }: UseAnalysisResultParams): UseAnalysisResultReturn {
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -30,7 +32,13 @@ export function useAnalysisResult({
     }
 
     try {
-      const result = buildAnalysisResult(parsedFile.fitData, parsedFile.fileName, selectedRanges, gapThreshold);
+      const result = buildAnalysisResult(
+        parsedFile.fitData,
+        parsedFile.fileName,
+        selectedRanges,
+        gapThreshold,
+        mergeDistanceMeters
+      );
       setAnalysisResult(result);
       setAnalysisError(null);
     } catch (error) {
@@ -38,7 +46,7 @@ export function useAnalysisResult({
       setAnalysisResult(null);
       setAnalysisError(error instanceof Error ? error.message : 'Unknown analysis error');
     }
-  }, [parsedFile, selectedRanges, gapThreshold]);
+  }, [parsedFile, selectedRanges, gapThreshold, mergeDistanceMeters]);
 
   return {
     analysisResult,

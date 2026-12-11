@@ -3,15 +3,24 @@
 // =============================================================================
 
 import { FitRecord, TimestampGap, SlowPeriod, TimeRange } from '../types/app-types';
-import { SPEED_THRESHOLD, DEFAULT_GAP_THRESHOLD_MS } from '../utils/constants';
-import { convertGpsCoordinates, toGpsPoint } from '../utils/gps-utils';
-import { matchesTimeRange } from '../utils/time-utils';
+import {
+  SPEED_THRESHOLD,
+  DEFAULT_GAP_THRESHOLD_MS,
+  DEFAULT_SELECTED_RANGES,
+  MAX_MERGE_ROUTE_DISTANCE_METERS,
+} from '../utils/constants';
+import { convertGpsCoordinates, haversineDistanceMeters, toGpsPoint } from '../utils/gps-utils';
+import { matchesTimeRange, periodDurationSeconds } from '../utils/time-utils';
 
 /**
  * Finds slow periods and recording gaps from FIT file records that match the selected time ranges.
  * This function combines two types of "faff time":
  * 1. Slow periods: Consecutive sequences where speed < SPEED_THRESHOLD (rider is moving slowly or stopped)
  * 2. Recording gaps: Periods where no data was recorded (device off/paused) for longer than the gap threshold
+ *
+ * When `mergeDistanceMeters > 0`, detected slow periods and recording gaps whose GPS positions fall
+ * within that distance (including bridging across a single GPS-glitched period) are merged before
+ * filtering to `selectedRanges`.
  *
  * Pass `timestampGaps` when the caller has already run `findTimestampGaps` with the same records and
  * threshold, to avoid scanning the records twice.
@@ -22,14 +31,194 @@ export function findSlowPeriodsWithRanges(
   records: FitRecord[],
   selectedRanges: TimeRange[],
   gapThreshold: number = DEFAULT_GAP_THRESHOLD_MS,
-  timestampGaps: TimestampGap[] = findTimestampGaps(records, gapThreshold)
+  timestampGaps: TimestampGap[] = findTimestampGaps(records, gapThreshold),
+  mergeDistanceMeters: number = 0
 ): SlowPeriod[] {
   if (selectedRanges.length === 0) return [];
 
-  const slowPeriods = findSpeedBasedSlowPeriods(records, selectedRanges, gapThreshold);
-  const gapPeriods = findMatchingRecordingGaps(timestampGaps, selectedRanges);
+  if (mergeDistanceMeters <= 0) {
+    const slowPeriods = findSpeedBasedSlowPeriods(records, selectedRanges, gapThreshold);
+    const gapPeriods = findMatchingRecordingGaps(timestampGaps, selectedRanges);
+    return [...slowPeriods, ...gapPeriods].sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+  }
 
-  return [...slowPeriods, ...gapPeriods].sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+  const slowPeriods = findSpeedBasedSlowPeriods(records, DEFAULT_SELECTED_RANGES, gapThreshold);
+  const gapPeriods = findMatchingRecordingGaps(timestampGaps, DEFAULT_SELECTED_RANGES);
+  const combined = [...slowPeriods, ...gapPeriods].sort(
+    (a, b) => a.startTime.getTime() - b.startTime.getTime()
+  );
+
+  return mergeNearbyPeriods(combined, mergeDistanceMeters).filter(period => {
+    const durationMs = period.endTime.getTime() - period.startTime.getTime();
+    return selectedRanges.some(range => matchesTimeRange(range, durationMs));
+  });
+}
+
+/**
+ * Merges consecutive chronologically sorted periods that occur within `mergeDistanceMeters` of each other.
+ * Uses a 1-step lookahead to bridge across an isolated period with a glitched/drifted GPS position,
+ * while guarding against merging distinct stops on loop rides via a maximum route-distance check.
+ */
+export function mergeNearbyPeriods(periods: SlowPeriod[], mergeDistanceMeters: number): SlowPeriod[] {
+  if (mergeDistanceMeters <= 0 || periods.length <= 1) {
+    return periods;
+  }
+
+  const sorted = [...periods].sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+  const merged: SlowPeriod[] = [];
+
+  let group: SlowPeriod[] = [sorted[0]];
+  let anchor = getPeriodAnchorPoint(sorted[0]);
+  let i = 1;
+
+  while (i < sorted.length) {
+    const prev = group[group.length - 1];
+    const current = sorted[i];
+
+    if (canMergeIntoCluster(anchor, prev, current, mergeDistanceMeters)) {
+      group.push(current);
+      anchor = anchor ?? getPeriodAnchorPoint(current);
+      i += 1;
+      continue;
+    }
+
+    // 1-step lookahead: bridge across a single period whose GPS glitched away if the following period is back at the same stop
+    const next = sorted[i + 1];
+    if (next && canMergeIntoCluster(anchor, prev, next, mergeDistanceMeters)) {
+      group.push(current, next);
+      anchor = anchor ?? getPeriodAnchorPoint(next);
+      i += 2;
+      continue;
+    }
+
+    merged.push(combinePeriodGroup(group));
+    group = [current];
+    anchor = getPeriodAnchorPoint(current);
+    i += 1;
+  }
+
+  merged.push(combinePeriodGroup(group));
+  return merged;
+}
+
+/**
+ * Determines whether a candidate period belongs to the current stop cluster
+ */
+function canMergeIntoCluster(
+  clusterAnchor: [number, number] | null,
+  previous: SlowPeriod,
+  candidate: SlowPeriod,
+  mergeDistanceMeters: number
+): boolean {
+  const maxRouteDistance = Math.max(mergeDistanceMeters * 10, MAX_MERGE_ROUTE_DISTANCE_METERS);
+  const routeDelta = Math.abs(candidate.startDistance - previous.endDistance);
+  if (routeDelta > maxRouteDistance) {
+    return false;
+  }
+
+  const candidatePoints = getPeriodBoundaryPoints(candidate);
+  if (candidatePoints.length === 0) {
+    return false;
+  }
+
+  const referencePoints: [number, number][] = [];
+  if (clusterAnchor) {
+    referencePoints.push(clusterAnchor);
+  }
+  const previousEnd = getPeriodEndPoint(previous);
+  if (previousEnd) {
+    referencePoints.push(previousEnd);
+  }
+
+  return referencePoints.some(refPoint =>
+    candidatePoints.some(candPoint => haversineDistanceMeters(refPoint, candPoint) <= mergeDistanceMeters)
+  );
+}
+
+/**
+ * Combines a group of one or more merged periods into a single SlowPeriod
+ */
+function combinePeriodGroup(group: SlowPeriod[]): SlowPeriod {
+  if (group.length === 1) {
+    return group[0];
+  }
+
+  const first = group[0];
+  const last = group[group.length - 1];
+  const allGaps = group.every(period => period.isGap);
+  const mergedCount = group.reduce((total, period) => total + (period.mergedCount ?? 1), 0);
+
+  if (allGaps) {
+    const gapDuration = last.endTime.getTime() - first.startTime.getTime();
+    const gapDurationMinutes = Math.round(gapDuration / (1000 * 60));
+    const startGpsPoint = group.map(getPeriodStartPoint).find((p): p is [number, number] => p !== null) ?? null;
+    const endGpsPoint = [...group].reverse().map(getPeriodEndPoint).find((p): p is [number, number] => p !== null) ?? null;
+
+    const combinedGap: TimestampGap = {
+      startTime: first.startTime,
+      endTime: last.endTime,
+      gapDuration,
+      gapDurationMinutes,
+      gapDurationHours: gapDurationMinutes / 60,
+      startDistance: first.startDistance,
+      endDistance: last.endDistance,
+      startGpsPoint,
+      endGpsPoint,
+    };
+
+    return {
+      startTime: first.startTime,
+      endTime: last.endTime,
+      recordCount: 0,
+      startDistance: first.startDistance,
+      endDistance: last.endDistance,
+      gpsPoints: buildGpsPointsFromGap(combinedGap),
+      isGap: true,
+      gapData: combinedGap,
+      mergedCount,
+    };
+  }
+
+  const recordCount = group.reduce((total, period) => total + period.recordCount, 0);
+  const gpsPoints = group.flatMap(period => period.gpsPoints);
+  const gapDurationSeconds = group.reduce(
+    (total, period) => total + (period.gapDurationSeconds ?? (period.isGap ? periodDurationSeconds(period) : 0)),
+    0
+  );
+
+  return {
+    startTime: first.startTime,
+    endTime: last.endTime,
+    recordCount,
+    startDistance: first.startDistance,
+    endDistance: last.endDistance,
+    gpsPoints,
+    mergedCount,
+    ...(gapDurationSeconds > 0 ? { gapDurationSeconds } : {}),
+  };
+}
+
+function getPeriodStartPoint(period: SlowPeriod): [number, number] | null {
+  return period.gapData?.startGpsPoint ?? period.gpsPoints[0] ?? null;
+}
+
+function getPeriodEndPoint(period: SlowPeriod): [number, number] | null {
+  return period.gapData?.endGpsPoint ?? period.gpsPoints[period.gpsPoints.length - 1] ?? null;
+}
+
+function getPeriodAnchorPoint(period: SlowPeriod): [number, number] | null {
+  return getPeriodStartPoint(period) ?? getPeriodEndPoint(period);
+}
+
+function getPeriodBoundaryPoints(period: SlowPeriod): [number, number][] {
+  const start = getPeriodStartPoint(period);
+  const end = getPeriodEndPoint(period);
+  if (start && end) {
+    return [start, end];
+  }
+  if (start) return [start];
+  if (end) return [end];
+  return [];
 }
 
 /**

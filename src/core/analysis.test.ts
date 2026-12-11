@@ -74,6 +74,21 @@ describe('calculateSlowPeriodStatistics', () => {
       },
     ]);
   });
+
+  it('counts embedded gapDurationSeconds from merged periods in gapDurationSeconds total', () => {
+    const mergedPeriod: SlowPeriod = {
+      ...createPeriod(0, 8),
+      mergedCount: 2,
+      gapDurationSeconds: 180,
+    };
+
+    const stats = calculateSlowPeriodStatistics([mergedPeriod], selectedRanges);
+
+    expect(stats.slowCount).toBe(1);
+    expect(stats.gapCount).toBe(0);
+    expect(stats.totalDurationSeconds).toBe(8 * 60);
+    expect(stats.gapDurationSeconds).toBe(180);
+  });
 });
 
 describe('getSelectedRangeText', () => {

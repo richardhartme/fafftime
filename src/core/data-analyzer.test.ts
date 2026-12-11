@@ -1,8 +1,8 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 
-import { findSlowPeriodsWithRanges, processSlowSequence } from './data-analyzer';
+import { findSlowPeriodsWithRanges, mergeNearbyPeriods, processSlowSequence } from './data-analyzer';
 import { SEMICIRCLE_TO_DEGREES } from '../utils/gps-utils';
-import type { FitRecord, TimeRange, TimestampGap } from '../types/app-types';
+import type { FitRecord, SlowPeriod, TimeRange, TimestampGap } from '../types/app-types';
 
 const toSemicircle = (degrees: number): number => Math.round(degrees / SEMICIRCLE_TO_DEGREES);
 
@@ -279,6 +279,144 @@ describe('data-analyzer helpers', () => {
     it('returns an empty array when no GPS points exist', () => {
       const [{ gpsPoints: points }] = periodsFromGap(baseGap);
       expect(points).toEqual([]);
+    });
+  });
+
+  describe('mergeNearbyPeriods', () => {
+    const baseTime = new Date('2026-05-16T15:27:44Z');
+
+    const makeGap = (
+      startOffsetSec: number,
+      endOffsetSec: number,
+      startDist: number,
+      endDist: number,
+      startGps: [number, number] | null,
+      endGps: [number, number] | null
+    ): SlowPeriod => {
+      const startTime = new Date(baseTime.getTime() + startOffsetSec * 1000);
+      const endTime = new Date(baseTime.getTime() + endOffsetSec * 1000);
+      const gapDuration = endTime.getTime() - startTime.getTime();
+      const gapData: TimestampGap = {
+        startTime,
+        endTime,
+        gapDuration,
+        gapDurationMinutes: Math.round(gapDuration / 60_000),
+        gapDurationHours: Math.round(gapDuration / 60_000) / 60,
+        startDistance: startDist,
+        endDistance: endDist,
+        startGpsPoint: startGps,
+        endGpsPoint: endGps,
+      };
+      return {
+        startTime,
+        endTime,
+        recordCount: 0,
+        startDistance: startDist,
+        endDistance: endDist,
+        gpsPoints: [startGps, endGps].filter((p): p is [number, number] => p !== null),
+        isGap: true,
+        gapData,
+      };
+    };
+
+    const makeSlow = (
+      startOffsetSec: number,
+      endOffsetSec: number,
+      startDist: number,
+      endDist: number,
+      gpsPoints: [number, number][],
+      recordCount = 10
+    ): SlowPeriod => ({
+      startTime: new Date(baseTime.getTime() + startOffsetSec * 1000),
+      endTime: new Date(baseTime.getTime() + endOffsetSec * 1000),
+      recordCount,
+      startDistance: startDist,
+      endDistance: endDist,
+      gpsPoints,
+    });
+
+    it('returns periods unchanged when mergeDistanceMeters is 0', () => {
+      const gap1 = makeGap(0, 510, 250_240, 250_240, [46.84655, 10.50524], [46.84655, 10.50524]);
+      const gap2 = makeGap(519, 739, 250_241, 250_241, [46.84656, 10.50525], [46.84658, 10.50529]);
+
+      const result = mergeNearbyPeriods([gap1, gap2], 0);
+      expect(result).toHaveLength(2);
+    });
+
+    it('merges consecutive recording gaps within distance into one recording gap', () => {
+      const gap1 = makeGap(0, 510, 250_240, 250_240, [46.84655, 10.50524], [46.84655, 10.50524]);
+      const gap2 = makeGap(519, 739, 250_241, 250_241, [46.84656, 10.50525], [46.84658, 10.50529]);
+
+      const result = mergeNearbyPeriods([gap1, gap2], 100);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].isGap).toBe(true);
+      expect(result[0].mergedCount).toBe(2);
+      expect(result[0].startTime).toEqual(gap1.startTime);
+      expect(result[0].endTime).toEqual(gap2.endTime);
+      expect(result[0].gapData?.startGpsPoint).toEqual([46.84655, 10.50524]);
+      expect(result[0].gapData?.endGpsPoint).toEqual([46.84658, 10.50529]);
+    });
+
+    it('bridges across a GPS-glitched period when the following period returns to the same stop', () => {
+      // Mirrors Rando_Imperator_MMXXVI.fit café stop (#15-#18):
+      // gap1 + gap2 at café, slow3 glitched 1.9km away, gap4 back at café
+      const gap1 = makeGap(0, 510, 250_242, 250_242, [46.84655, 10.50524], [46.84653, 10.50525]);
+      const gap2 = makeGap(519, 739, 250_244, 250_244, [46.84656, 10.50525], [46.84658, 10.50529]);
+      const slow3 = makeSlow(1244, 1896, 250_749, 250_755, [[46.86145, 10.49651], [46.84542, 10.50519]], 650);
+      const gap4 = makeGap(1905, 2275, 250_795, 250_797, [46.84575, 10.50535], [46.84634, 10.50537]);
+
+      const result = mergeNearbyPeriods([gap1, gap2, slow3, gap4], 100);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].isGap).toBeUndefined();
+      expect(result[0].mergedCount).toBe(4);
+      expect(result[0].recordCount).toBe(650);
+      expect(result[0].gapDurationSeconds).toBe(510 + 220 + 370);
+      expect(result[0].startTime).toEqual(gap1.startTime);
+      expect(result[0].endTime).toEqual(gap4.endTime);
+    });
+
+    it('does not merge stops at the same GPS location after a long loop ride', () => {
+      const stop1 = makeGap(0, 300, 10_000, 10_000, [46.84655, 10.50524], [46.84655, 10.50524]);
+      const stop2 = makeGap(7200, 7500, 60_000, 60_000, [46.84655, 10.50524], [46.84655, 10.50524]);
+
+      const result = mergeNearbyPeriods([stop1, stop2], 100);
+
+      expect(result).toHaveLength(2);
+    });
+
+    it('does not invent new periods from sub-threshold slowdowns when merging is enabled', () => {
+      // Two 75-second slowdowns (< 2 min each) separated by 5 seconds should not become a new period
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), speed: 0.1, distance: 100, positionLat: toSemicircle(46.84655), positionLong: toSemicircle(10.50524) },
+        { timestamp: new Date(baseTime.getTime() + 75_000), speed: 0.1, distance: 105, positionLat: toSemicircle(46.84656), positionLong: toSemicircle(10.50525) },
+        { timestamp: new Date(baseTime.getTime() + 78_000), speed: 2.0, distance: 112, positionLat: toSemicircle(46.84657), positionLong: toSemicircle(10.50526) },
+        { timestamp: new Date(baseTime.getTime() + 80_000), speed: 0.1, distance: 115, positionLat: toSemicircle(46.84658), positionLong: toSemicircle(10.50526) },
+        { timestamp: new Date(baseTime.getTime() + 155_000), speed: 0.1, distance: 118, positionLat: toSemicircle(46.84659), positionLong: toSemicircle(10.50527) },
+      ];
+
+      expect(findSlowPeriodsWithRanges(records, ['2to5'], 120_000, [], 0)).toHaveLength(0);
+      expect(findSlowPeriodsWithRanges(records, ['2to5'], 120_000, [], 100)).toHaveLength(0);
+    });
+
+    it('merges nearby detected slow periods into a single period matching the combined range', () => {
+      // Two 3-minute slow periods at the same stop -> merge into one 6m 10s period (5to10)
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), speed: 0.1, distance: 100, positionLat: toSemicircle(46.84655), positionLong: toSemicircle(10.50524) },
+        { timestamp: new Date(baseTime.getTime() + 90_000), speed: 0.1, distance: 102, positionLat: toSemicircle(46.84655), positionLong: toSemicircle(10.50524) },
+        { timestamp: new Date(baseTime.getTime() + 180_000), speed: 0.1, distance: 105, positionLat: toSemicircle(46.84656), positionLong: toSemicircle(10.50525) },
+        { timestamp: new Date(baseTime.getTime() + 185_000), speed: 2.0, distance: 112, positionLat: toSemicircle(46.84657), positionLong: toSemicircle(10.50526) },
+        { timestamp: new Date(baseTime.getTime() + 190_000), speed: 0.1, distance: 115, positionLat: toSemicircle(46.84658), positionLong: toSemicircle(10.50526) },
+        { timestamp: new Date(baseTime.getTime() + 280_000), speed: 0.1, distance: 116, positionLat: toSemicircle(46.84658), positionLong: toSemicircle(10.50526) },
+        { timestamp: new Date(baseTime.getTime() + 370_000), speed: 0.1, distance: 118, positionLat: toSemicircle(46.84659), positionLong: toSemicircle(10.50527) },
+      ];
+
+      expect(findSlowPeriodsWithRanges(records, ['2to5', '5to10'], 120_000, [], 0)).toHaveLength(2);
+
+      const merged = findSlowPeriodsWithRanges(records, ['2to5', '5to10'], 120_000, [], 100);
+      expect(merged).toHaveLength(1);
+      expect(merged[0].mergedCount).toBe(2);
     });
   });
 });

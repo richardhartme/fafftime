@@ -6,6 +6,7 @@ import { FitData, SlowPeriod, TimeRange } from '../types/app-types';
 import { AnalysisResult, RangeBreakdownEntry, SlowPeriodStats } from '../types/analysis';
 import { findSlowPeriodsWithRanges, findTimestampGaps } from './data-analyzer';
 import { extractActivityTimes } from './fit-parser';
+import { DEFAULT_MERGE_DISTANCE_METERS } from '../utils/constants';
 import { convertGpsCoordinates } from '../utils/gps-utils';
 import { getRangeLabel, getSelectedRangeText, matchesTimeRange, periodDurationSeconds } from '../utils/time-utils';
 
@@ -21,11 +22,18 @@ export function calculateSlowPeriodStatistics(
 
   const summarise = (entries: typeof timed) => {
     const gaps = entries.filter(({ period }) => period.isGap);
+    const gapDurationSeconds = entries.reduce((total, { period, durationSeconds }) => {
+      if (period.isGap) {
+        return total + durationSeconds;
+      }
+      return total + (period.gapDurationSeconds ?? 0);
+    }, 0);
+
     return {
       slowCount: entries.length - gaps.length,
       gapCount: gaps.length,
       totalDurationSeconds: sumDurations(entries),
-      gapDurationSeconds: sumDurations(gaps),
+      gapDurationSeconds,
     };
   };
 
@@ -54,13 +62,20 @@ export function buildAnalysisResult(
   fitData: FitData,
   fileName: string,
   selectedRanges: TimeRange[],
-  gapThreshold: number
+  gapThreshold: number,
+  mergeDistanceMeters: number = DEFAULT_MERGE_DISTANCE_METERS
 ): AnalysisResult {
   const sessions = fitData.sessionMesgs || [];
   const records = fitData.recordMesgs || [];
   const { startTime, endTime, movingTime, totalDistance } = extractActivityTimes(sessions, records);
   const timestampGaps = findTimestampGaps(records, gapThreshold);
-  const slowPeriods = findSlowPeriodsWithRanges(records, selectedRanges, gapThreshold, timestampGaps);
+  const slowPeriods = findSlowPeriodsWithRanges(
+    records,
+    selectedRanges,
+    gapThreshold,
+    timestampGaps,
+    mergeDistanceMeters
+  );
   const activityRoute = convertGpsCoordinates(records);
   const stats = calculateSlowPeriodStatistics(slowPeriods, selectedRanges);
   const selectedRangeText = selectedRanges.length > 0 ? getSelectedRangeText(selectedRanges) : 'None selected';

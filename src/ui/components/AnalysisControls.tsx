@@ -11,6 +11,11 @@ export interface GapThresholdOption {
   label: string;
 }
 
+export interface MergeDistanceOption {
+  value: number;
+  label: string;
+}
+
 interface AnalysisControlsProps {
   isVisible: boolean;
   rangeOptions: RangeOption[];
@@ -19,6 +24,9 @@ interface AnalysisControlsProps {
   gapThreshold: number;
   gapThresholdOptions: GapThresholdOption[];
   onGapThresholdChange: (value: number) => void;
+  mergeDistanceMeters: number;
+  mergeDistanceOptions: MergeDistanceOption[];
+  onMergeDistanceChange: (value: number) => void;
   showOverlays: boolean;
   onShowOverlaysChange: (value: boolean) => void;
 }
@@ -31,11 +39,18 @@ export function AnalysisControls({
   gapThreshold,
   gapThresholdOptions,
   onGapThresholdChange,
+  mergeDistanceMeters,
+  mergeDistanceOptions,
+  onMergeDistanceChange,
   showOverlays,
   onShowOverlaysChange,
 }: AnalysisControlsProps): JSX.Element {
   const handleGapThresholdChange = (event: ChangeEvent<HTMLSelectElement>) => {
     onGapThresholdChange(parseInt(event.target.value, 10));
+  };
+
+  const handleMergeDistanceChange = (event: ChangeEvent<HTMLSelectElement>) => {
+    onMergeDistanceChange(parseInt(event.target.value, 10));
   };
 
   const visibilityClass = isVisible ? 'block' : 'hidden';
@@ -120,6 +135,50 @@ export function AnalysisControls({
             </div>
             <p className="mt-2 text-xs text-zinc-500">
               Periods shorter than this are ignored when detecting gaps.
+            </p>
+          </div>
+        </fieldset>
+
+        <hr className="my-5 border-zinc-200" />
+
+        <fieldset>
+          <legend className="text-sm font-medium text-zinc-700">
+            Merge Nearby Stops
+          </legend>
+
+          <div className="mt-3">
+            <label htmlFor="merge-distance" className="sr-only">
+              Merge nearby stops distance
+            </label>
+            <div className="relative">
+              <select
+                id="merge-distance"
+                value={mergeDistanceMeters}
+                onChange={handleMergeDistanceChange}
+                title="Merge consecutive stops and gaps within this distance"
+                className="w-full appearance-none rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm text-zinc-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {mergeDistanceOptions.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <svg
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M5.23 7.21a.75.75 0 011.06.02L10 10.17l3.71-2.94a.75.75 0 111.04 1.08l-4.24 3.36a.75.75 0 01-.94 0L5.21 8.31a.75.75 0 01.02-1.1z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </div>
+            <p className="mt-2 text-xs text-zinc-500">
+              Combine consecutive faff periods and gaps within this distance.
             </p>
           </div>
         </fieldset>

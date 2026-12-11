@@ -59,6 +59,8 @@ export interface SlowPeriod {
   gpsPoints: [number, number][];
   isGap?: boolean;
   gapData?: TimestampGap;
+  mergedCount?: number;
+  gapDurationSeconds?: number;
 }
 
 export type { TimeRange } from '../utils/constants';
