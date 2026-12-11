@@ -234,8 +234,13 @@ export function SlowPeriodList({analysisResult}: SlowPeriodListProps): JSX.Eleme
                 </div>
 
                 <div className="flex-1">
-                  <h3 id={titleId} className="text-base font-semibold text-slate-900">
-                    Recording Gap {gapNumber}
+                  <h3 id={titleId} className="flex flex-wrap items-center gap-2 text-base font-semibold text-slate-900">
+                    <span>Recording Gap {gapNumber}</span>
+                    {period.mergedCount && period.mergedCount > 1 && (
+                      <span className="rounded-md bg-slate-500/15 px-2 py-0.5 text-xs font-medium text-slate-700">
+                        Merged ({period.mergedCount})
+                      </span>
+                    )}
                   </h3>
 
                   <dl className="mt-2 grid gap-1 text-sm">
@@ -337,8 +342,13 @@ export function SlowPeriodList({analysisResult}: SlowPeriodListProps): JSX.Eleme
                 </svg>
               </div>
               <div className="flex-1">
-                <h3 id={titleId} className="text-base font-semibold text-amber-900">
-                  Faff Period {faffNumber}
+                <h3 id={titleId} className="flex flex-wrap items-center gap-2 text-base font-semibold text-amber-900">
+                  <span>Faff Period {faffNumber}</span>
+                  {period.mergedCount && period.mergedCount > 1 && (
+                    <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800">
+                      Merged ({period.mergedCount})
+                    </span>
+                  )}
                 </h3>
                 <dl className="mt-2 grid gap-1 text-sm">
                   <div className="flex gap-2">
@@ -350,7 +360,15 @@ export function SlowPeriodList({analysisResult}: SlowPeriodListProps): JSX.Eleme
                   <div className="flex gap-2">
                     <dt className="font-semibold text-amber-900">Duration:</dt>
                     <dd className="text-amber-900/90">
-                      {durationText}{' '}
+                      {durationText}
+                      {period.gapDurationSeconds ? (
+                        <>
+                          {' '}
+                          <span className="text-amber-800/75">
+                            (includes {formatDuration(period.gapDurationSeconds)} recording gap)
+                          </span>
+                        </>
+                      ) : null}
                     </dd>
                   </div>
                   <div className="flex gap-2">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convertGpsCoordinates, SEMICIRCLE_TO_DEGREES } from './gps-utils';
+import { convertGpsCoordinates, haversineDistanceMeters, SEMICIRCLE_TO_DEGREES } from './gps-utils';
 import type { FitRecord } from '../types/app-types';
 
 // Helper to convert decimal degrees to semicircles (reverse of SEMICIRCLE_TO_DEGREES)
@@ -178,6 +178,26 @@ describe('gps-utils', () => {
       expect(result).toHaveLength(1);
       expect(result[0][0]).toBeCloseTo(51.5, 4);
       expect(result[0][1]).toBeCloseTo(-0.1, 4);
+    });
+  });
+
+  describe('haversineDistanceMeters', () => {
+    it('returns 0 for identical coordinates', () => {
+      expect(haversineDistanceMeters([46.84655, 10.50524], [46.84655, 10.50524])).toBe(0);
+    });
+
+    it('calculates short walking distances accurately', () => {
+      // ~27m apart at Bar Cafe Daniel
+      const distance = haversineDistanceMeters([46.84658, 10.50529], [46.84634, 10.50537]);
+      expect(distance).toBeGreaterThan(24);
+      expect(distance).toBeLessThan(30);
+    });
+
+    it('calculates longer distances accurately', () => {
+      // London to Paris (~343.5 km)
+      const distance = haversineDistanceMeters([51.5074, -0.1278], [48.8566, 2.3522]);
+      expect(distance).toBeGreaterThan(340_000);
+      expect(distance).toBeLessThan(347_000);
     });
   });
 });

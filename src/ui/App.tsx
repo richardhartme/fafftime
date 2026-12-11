@@ -1,6 +1,13 @@
 import { useCallback, useState } from 'react';
 import { TimeRange } from '../types/app-types';
-import { DEFAULT_GAP_THRESHOLD_MS, DEFAULT_SELECTED_RANGES, GAP_THRESHOLD_OPTIONS, TIME_RANGES } from '../utils/constants';
+import {
+  DEFAULT_GAP_THRESHOLD_MS,
+  DEFAULT_MERGE_DISTANCE_METERS,
+  DEFAULT_SELECTED_RANGES,
+  GAP_THRESHOLD_OPTIONS,
+  MERGE_DISTANCE_OPTIONS,
+  TIME_RANGES,
+} from '../utils/constants';
 import { decodeFitFile } from '../core/fit-parser';
 import { trackExampleFileLoaded, trackFitFileParsed } from '../utils/analytics';
 import { ParsedFileState } from '../types/analysis';
@@ -24,11 +31,17 @@ export default function App(): JSX.Element {
   const [parsedFile, setParsedFile] = useState<ParsedFileState | null>(null);
   const [selectedRanges, setSelectedRanges] = useState<TimeRange[]>(DEFAULT_SELECTED_RANGES);
   const [gapThreshold, setGapThreshold] = useState<number>(DEFAULT_GAP_THRESHOLD_MS);
+  const [mergeDistanceMeters, setMergeDistanceMeters] = useState<number>(DEFAULT_MERGE_DISTANCE_METERS);
   const [showOverlays, setShowOverlays] = useState<boolean>(true);
   const [status, setStatus] = useState<'idle' | 'loading'>('idle');
   const [fileError, setFileError] = useState<string | null>(null);
 
-  const { analysisResult, analysisError } = useAnalysisResult({ parsedFile, selectedRanges, gapThreshold });
+  const { analysisResult, analysisError } = useAnalysisResult({
+    parsedFile,
+    selectedRanges,
+    gapThreshold,
+    mergeDistanceMeters,
+  });
 
   useMapManager(analysisResult, showOverlays);
 
@@ -154,6 +167,9 @@ export default function App(): JSX.Element {
                 gapThreshold={gapThreshold}
                 gapThresholdOptions={GAP_THRESHOLD_OPTIONS}
                 onGapThresholdChange={setGapThreshold}
+                mergeDistanceMeters={mergeDistanceMeters}
+                mergeDistanceOptions={MERGE_DISTANCE_OPTIONS}
+                onMergeDistanceChange={setMergeDistanceMeters}
                 showOverlays={showOverlays}
                 onShowOverlaysChange={setShowOverlays}
               />

@@ -37,4 +37,16 @@ export const GAP_THRESHOLD_OPTIONS: { value: number; label: string }[] = [
   { value: 600000, label: '10 minutes' },
 ];
 
+export const DEFAULT_MERGE_DISTANCE_METERS = 100;
+
+export const MERGE_DISTANCE_OPTIONS: { value: number; label: string }[] = [
+  { value: 0, label: 'Off' },
+  { value: 50, label: '50 metres' },
+  { value: 100, label: '100 metres' },
+  { value: 250, label: '250 metres' },
+  { value: 500, label: '500 metres' },
+];
+
+export const MAX_MERGE_ROUTE_DISTANCE_METERS = 2000;
+
 export const DEFAULT_SELECTED_RANGES: TimeRange[] = TIME_RANGES.map(range => range.id);
