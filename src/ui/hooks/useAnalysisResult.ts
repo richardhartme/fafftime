@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { buildAnalysisResult } from '../../core/analysis';
 import { AnalysisResult } from '../../types/analysis';
 import { ParsedFileState, TimeRange } from '../../types/app-types';
@@ -21,35 +21,26 @@ export function useAnalysisResult({
   gapThreshold,
   mergeDistanceMeters,
 }: UseAnalysisResultParams): UseAnalysisResultReturn {
-  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
-  const [analysisError, setAnalysisError] = useState<string | null>(null);
-
-  useEffect(() => {
+  return useMemo(() => {
     if (!parsedFile) {
-      setAnalysisResult(null);
-      setAnalysisError(null);
-      return;
+      return { analysisResult: null, analysisError: null };
     }
 
     try {
-      const result = buildAnalysisResult(
+      const analysisResult = buildAnalysisResult(
         parsedFile.fitData,
         parsedFile.fileName,
         selectedRanges,
         gapThreshold,
         mergeDistanceMeters
       );
-      setAnalysisResult(result);
-      setAnalysisError(null);
+      return { analysisResult, analysisError: null };
     } catch (error) {
       console.error('Error building analysis', error);
-      setAnalysisResult(null);
-      setAnalysisError(error instanceof Error ? error.message : 'Unknown analysis error');
+      return {
+        analysisResult: null,
+        analysisError: error instanceof Error ? error.message : 'Unknown analysis error',
+      };
     }
   }, [parsedFile, selectedRanges, gapThreshold, mergeDistanceMeters]);
-
-  return {
-    analysisResult,
-    analysisError,
-  };
 }
