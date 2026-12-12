@@ -1,25 +1,34 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
+import type { FitMessages } from '@garmin/fitsdk';
 
-let decoderResult: { messages: unknown; errors: unknown[] } = { messages: {}, errors: [] };
-const decoderInstances: any[] = [];
+interface MockDecoderInstance {
+  stream: unknown;
+}
+
+let decoderResult: { messages: FitMessages; errors: Error[] } = { messages: {}, errors: [] };
+const decoderInstances: MockDecoderInstance[] = [];
 const streamFromByteArray = vi.fn((bytes: Uint8Array) => ({ mocked: true, bytes }));
 
-vi.mock('@garmin/fitsdk', () => ({
-  Stream: {
-    fromByteArray: streamFromByteArray,
-  },
-  Decoder: class {
-    public stream: unknown;
-    constructor(stream: unknown) {
-      this.stream = stream;
-      decoderInstances.push(this);
-    }
+vi.mock('@garmin/fitsdk', async () => {
+  const actual = await vi.importActual<typeof import('@garmin/fitsdk')>('@garmin/fitsdk');
+  return {
+    ...actual,
+    Stream: {
+      fromByteArray: streamFromByteArray,
+    },
+    Decoder: class {
+      public stream: unknown;
+      constructor(stream: unknown) {
+        this.stream = stream;
+        decoderInstances.push(this);
+      }
 
-    read() {
-      return decoderResult;
-    }
-  },
-}));
+      read() {
+        return decoderResult;
+      }
+    },
+  };
+});
 
 const { decodeFitFile, extractActivityTimes } = await import('./fit-parser');
 
@@ -50,7 +59,7 @@ describe('decodeFitFile', () => {
   it('warns when the decoder reports errors', async () => {
     decoderResult = {
       messages: { recordMesgs: [] },
-      errors: ['corrupt'],
+      errors: [new Error('corrupt')],
     };
 
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -63,6 +72,119 @@ describe('decodeFitFile', () => {
 
     expect(warnSpy).toHaveBeenCalledWith('FIT parsing errors:', decoderResult.errors);
     warnSpy.mockRestore();
+  });
+
+  it('normalizes numeric FIT epoch timestamps to Date instances and drops sentinel values', async () => {
+    // FIT epoch is 1989-12-31T00:00:00Z; +3600s = 1989-12-31T01:00:00Z
+    const existingDate = new Date('2024-06-01T10:00:00Z');
+    decoderResult = {
+      messages: {
+        sessionMesgs: [
+          {
+            startTime: 3600,
+            totalTimerTime: 1200,
+            totalElapsedTime: 1500,
+            totalDistance: 10000,
+            avgHeartRate: 145,
+          },
+          {
+            startTime: 'min',
+            totalDistance: 5000,
+          },
+        ],
+        recordMesgs: [
+          {
+            timestamp: existingDate,
+            speed: 5.5,
+            enhancedSpeed: 5.6,
+            distance: 100,
+            positionLat: 614891469,
+            positionLong: -11930464,
+            heartRate: 150,
+          },
+          {
+            timestamp: 7200,
+            speed: 0.2,
+          },
+          {
+            timestamp: 'min',
+            distance: 200,
+          },
+        ],
+        activityMesgs: [{ totalTimerTime: 1200 }],
+      },
+      errors: [],
+    };
+
+    const fakeFile = {
+      arrayBuffer: vi.fn(async () => new ArrayBuffer(0)),
+    } as unknown as File;
+
+    const result = await decodeFitFile(fakeFile);
+
+    expect(result).toEqual({
+      sessionMesgs: [
+        {
+          startTime: new Date('1989-12-31T01:00:00.000Z'),
+          totalTimerTime: 1200,
+          totalElapsedTime: 1500,
+          totalDistance: 10000,
+        },
+        {
+          totalDistance: 5000,
+        },
+      ],
+      recordMesgs: [
+        {
+          timestamp: existingDate,
+          speed: 5.5,
+          enhancedSpeed: 5.6,
+          distance: 100,
+          positionLat: 614891469,
+          positionLong: -11930464,
+        },
+        {
+          timestamp: new Date('1989-12-31T02:00:00.000Z'),
+          speed: 0.2,
+        },
+        {
+          distance: 200,
+        },
+      ],
+    });
+  });
+
+  it('drops invalid Date instances and non-finite numeric timestamps', async () => {
+    decoderResult = {
+      messages: {
+        sessionMesgs: [
+          { startTime: new Date('invalid'), totalDistance: 1000 },
+          { startTime: Number.NaN, totalDistance: 2000 },
+        ],
+        recordMesgs: [
+          { timestamp: Number.POSITIVE_INFINITY, speed: 3 },
+          { timestamp: new Date('invalid'), speed: 4 },
+        ],
+      },
+      errors: [],
+    };
+
+    const fakeFile = {
+      arrayBuffer: vi.fn(async () => new ArrayBuffer(0)),
+    } as unknown as File;
+
+    const result = await decodeFitFile(fakeFile);
+
+    expect(result).toEqual({
+      sessionMesgs: [
+        { totalDistance: 1000 },
+        { totalDistance: 2000 },
+      ],
+      recordMesgs: [
+        { speed: 3 },
+        { speed: 4 },
+      ],
+    });
   });
 });
 

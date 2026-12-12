@@ -4,6 +4,16 @@
 import 'leaflet';
 
 declare module 'leaflet' {
+  interface DecoratorSymbol {
+    buildSymbol(
+      dirPoint: { pt: Point; heading: number },
+      latLngs: LatLng[],
+      map: Map,
+      index: number,
+      total: number
+    ): Layer;
+  }
+
   namespace Symbol {
     interface ArrowHeadOptions {
       pixelSize?: number;
@@ -12,14 +22,14 @@ declare module 'leaflet' {
       pathOptions?: PathOptions;
     }
 
-    function arrowHead(options?: ArrowHeadOptions): Symbol;
+    function arrowHead(options?: ArrowHeadOptions): DecoratorSymbol;
   }
 
   interface PolylineDecoratorPattern {
     offset?: number | string;
     endOffset?: number | string;
     repeat?: number | string;
-    symbol: Symbol;
+    symbol: DecoratorSymbol;
   }
 
   interface PolylineDecoratorOptions {
@@ -32,14 +42,10 @@ declare module 'leaflet' {
     leafletObject:
       | Polyline
       | Polygon
-      | MultiPolyline
-      | MultiPolygon
+      | Polyline[]
+      | Polygon[]
       | LatLngExpression[]
       | LatLngExpression[][],
     options: PolylineDecoratorOptions
   ): PolylineDecorator;
-}
-
-declare namespace L {
-  type Symbol = any;
 }

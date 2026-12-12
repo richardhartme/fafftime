@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { TimeRange } from '../types/app-types';
+import { type ReactElement, useCallback, useState } from 'react';
+import { ParsedFileState, TimeRange } from '../types/app-types';
 import {
   DEFAULT_GAP_THRESHOLD_MS,
   DEFAULT_MERGE_DISTANCE_METERS,
@@ -10,7 +10,6 @@ import {
 } from '../utils/constants';
 import { decodeFitFile } from '../core/fit-parser';
 import { trackExampleFileLoaded, trackFitFileParsed } from '../utils/analytics';
-import { ParsedFileState } from '../types/analysis';
 import { useAnalysisResult } from './hooks/useAnalysisResult';
 import { useMapManager } from './hooks/useMapManager';
 import { AnalysisControls, RangeOption } from './components/AnalysisControls';
@@ -28,7 +27,7 @@ const RANGE_OPTIONS: RangeOption[] = TIME_RANGES.map(({ id, label }) => ({
   label,
 }));
 
-export default function App(): JSX.Element {
+export default function App(): ReactElement {
   const [parsedFile, setParsedFile] = useState<ParsedFileState | null>(null);
   const [selectedRanges, setSelectedRanges] = useState<TimeRange[]>(DEFAULT_SELECTED_RANGES);
   const [gapThreshold, setGapThreshold] = useState<number>(DEFAULT_GAP_THRESHOLD_MS);

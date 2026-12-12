@@ -30,6 +30,10 @@ type ToggleInputWithHandler = HTMLInputElement & {
   __fullRouteToggleHandler?: (event: Event) => void;
 };
 
+type LeafletContainerElement = HTMLElement & {
+  _leaflet_id?: number;
+};
+
 const fullRouteOverlaysByMapId = new Map<string, FullRouteOverlay>();
 
 const GAP_OVERLAY_MARKER_CLASS = 'flex h-[20px] w-[20px] items-center justify-center rounded-full bg-slate-500 text-[12px] text-white shadow-md';
@@ -643,9 +647,9 @@ function destroyMiniMap(mapId: string): void {
     miniMapsById.delete(mapId);
   }
 
-  const mapElement = document.getElementById(mapId);
-  if (mapElement && (mapElement as any)._leaflet_id) {
-    delete (mapElement as any)._leaflet_id;
+  const mapElement = document.getElementById(mapId) as LeafletContainerElement | null;
+  if (mapElement && mapElement._leaflet_id !== undefined) {
+    delete mapElement._leaflet_id;
   }
   if (mapElement) {
     mapElement.innerHTML = '';

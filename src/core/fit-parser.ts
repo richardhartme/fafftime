@@ -2,7 +2,15 @@
 // FIT FILE PARSING LOGIC
 // =============================================================================
 
-import { Decoder, Stream } from '@garmin/fitsdk';
+import {
+  Decoder,
+  Stream,
+  Utils,
+  type FitMessages,
+  type RecordMesg,
+  type SessionMesg,
+  type Types,
+} from '@garmin/fitsdk';
 import { FitData, FitSession, FitRecord, ActivityTimes } from '../types/app-types';
 
 /**
@@ -12,13 +20,13 @@ export async function decodeFitFile(file: File): Promise<FitData> {
   const arrayBuffer = await file.arrayBuffer();
   const fileStream = Stream.fromByteArray(new Uint8Array(arrayBuffer));
   const fileDecoder = new Decoder(fileStream);
-  const { messages: fitData, errors: fitErrors } = fileDecoder.read();
+  const { messages, errors: fitErrors } = fileDecoder.read();
 
   if (fitErrors.length > 0) {
     console.warn('FIT parsing errors:', fitErrors);
   }
 
-  return fitData;
+  return normalizeFitMessages(messages);
 }
 
 /**
@@ -54,6 +62,76 @@ export function extractActivityTimes(sessions: FitSession[], records: FitRecord[
   }
 
   return { startTime, endTime, movingTime, totalDistance };
+}
+
+function normalizeFitMessages(messages: FitMessages): FitData {
+  const fitData: FitData = {};
+
+  if (messages.sessionMesgs !== undefined) {
+    fitData.sessionMesgs = messages.sessionMesgs.map(normalizeSession);
+  }
+
+  if (messages.recordMesgs !== undefined) {
+    fitData.recordMesgs = messages.recordMesgs.map(normalizeRecord);
+  }
+
+  return fitData;
+}
+
+function normalizeSession(session: SessionMesg): FitSession {
+  const normalized: FitSession = {};
+  const startTime = normalizeDateTime(session.startTime);
+
+  if (startTime !== undefined) {
+    normalized.startTime = startTime;
+  }
+  if (session.totalTimerTime !== undefined) {
+    normalized.totalTimerTime = session.totalTimerTime;
+  }
+  if (session.totalElapsedTime !== undefined) {
+    normalized.totalElapsedTime = session.totalElapsedTime;
+  }
+  if (session.totalDistance !== undefined) {
+    normalized.totalDistance = session.totalDistance;
+  }
+
+  return normalized;
+}
+
+function normalizeRecord(record: RecordMesg): FitRecord {
+  const normalized: FitRecord = {};
+  const timestamp = normalizeDateTime(record.timestamp);
+
+  if (timestamp !== undefined) {
+    normalized.timestamp = timestamp;
+  }
+  if (record.speed !== undefined) {
+    normalized.speed = record.speed;
+  }
+  if (record.enhancedSpeed !== undefined) {
+    normalized.enhancedSpeed = record.enhancedSpeed;
+  }
+  if (record.distance !== undefined) {
+    normalized.distance = record.distance;
+  }
+  if (record.positionLat !== undefined) {
+    normalized.positionLat = record.positionLat;
+  }
+  if (record.positionLong !== undefined) {
+    normalized.positionLong = record.positionLong;
+  }
+
+  return normalized;
+}
+
+function normalizeDateTime(value: Types.DateTime | undefined): Date | undefined {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? undefined : value;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Utils.convertDateTimeToDate(value);
+  }
+  return undefined;
 }
 
 function findLastTimestamp(records: FitRecord[]): Date | undefined {

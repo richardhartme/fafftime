@@ -1,4 +1,4 @@
-import { ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { AnalysisResult } from '../../types/analysis';
 import { PeriodCard } from './PeriodCard';
 

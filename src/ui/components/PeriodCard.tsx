@@ -1,4 +1,4 @@
-import { ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { SlowPeriod } from '../../types/app-types';
 import { MapLinks, mapLinks } from '../../utils/map-links';
 import { formatDuration, formatPeriodStart, formatTime, periodDurationSeconds } from '../../utils/time-utils';

@@ -1,4 +1,4 @@
-import { ChangeEvent } from 'react';
+import { type ChangeEvent, type ReactElement } from 'react';
 import { TimeRange } from '../../types/app-types';
 
 export interface RangeOption {
@@ -44,7 +44,7 @@ export function AnalysisControls({
   onMergeDistanceChange,
   showOverlays,
   onShowOverlaysChange,
-}: AnalysisControlsProps): JSX.Element {
+}: AnalysisControlsProps): ReactElement {
   const handleGapThresholdChange = (event: ChangeEvent<HTMLSelectElement>) => {
     onGapThresholdChange(parseInt(event.target.value, 10));
   };

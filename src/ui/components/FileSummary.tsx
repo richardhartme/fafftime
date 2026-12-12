@@ -1,10 +1,11 @@
+import type { ReactElement } from 'react';
 import { AnalysisResult } from '../../types/analysis';
 
 interface FileSummaryProps {
   analysisResult: AnalysisResult;
 }
 
-export function FileSummary({ analysisResult }: FileSummaryProps): JSX.Element {
+export function FileSummary({ analysisResult }: FileSummaryProps): ReactElement {
   const totalRecords = (analysisResult.fitData.recordMesgs?.length ?? 0).toLocaleString();
   const sessionsFound = (analysisResult.fitData.sessionMesgs?.length ?? 0).toLocaleString();
   const timestampGaps = analysisResult.timestampGaps.length.toLocaleString();

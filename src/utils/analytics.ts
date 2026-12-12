@@ -4,14 +4,14 @@
 
 declare global {
   interface Window {
-    gtag: (...args: any[]) => void;
+    gtag?: (...args: unknown[]) => void;
   }
 }
 
 /**
  * Tracks custom events in Google Analytics
  */
-export function trackEvent(eventName: string, parameters?: Record<string, any>): void {
+export function trackEvent(eventName: string, parameters?: Record<string, unknown>): void {
   if (typeof window !== 'undefined' && window.gtag) {
     window.gtag('event', eventName, parameters);
   }
