@@ -15,11 +15,13 @@ This file contains project-specific information for Claude Code to help with dev
 - `npm start` - Development server with hot reload (alias for dev)
 - `npm run preview` - Preview production build locally
 
-### Testing
+### Testing & Checks
 - `npm test` - Run tests
 - `npm run test:watch` - Run tests in watch mode
 - `npm run test:coverage` - Run tests with coverage report
 - `npm run test:ui` - Run tests with UI interface
+- `npm run typecheck` - Type-check with TypeScript (`tsc --noEmit`)
+- `npm run lint` - Lint with ESLint
 
 ### Deployment
 - `npm run deploy` - Build and deploy to production
@@ -32,14 +34,11 @@ This file contains project-specific information for Claude Code to help with dev
 - `index.html` - HTML template (root directory)
 - `src/core/` - Core business logic
 - `src/ui/` - React UI components
-- `src/components/ui/` - shadcn/ui components (created when first added via the shadcn CLI)
-- `src/lib/` - Shared utilities (clsx/tailwind-merge helpers)
 - `src/utils/` - Utility functions
 - `src/types/` - TypeScript type definitions
 - `src/assets/` - Static assets (data, icons, images)
 - `src/site.webmanifest` - Web app manifest (copied to `dist/` by vite-plugin-static-copy)
-- `components.json` - shadcn/ui configuration
-- Uses Vite for bundling and dev server
+- Uses Vite for bundling and dev server (and Vitest configuration in `vite.config.ts`)
 - Vitest for testing (tests are colocated as `src/**/*.test.ts`)
 - TypeScript for type safety
 
@@ -51,10 +50,6 @@ This file contains project-specific information for Claude Code to help with dev
 - **Vitest** - Testing framework
 - **Tailwind CSS** - Utility-first CSS framework
 - **PostCSS** - CSS processing tool
-- **shadcn/ui** - UI component library
-- **class-variance-authority** - Component variant utility
-- **clsx** + **tailwind-merge** - className merging utilities
-- **tailwindcss-animate** - Tailwind animation plugin
 - **@garmin/fitsdk** - Garmin FIT file parsing
 - **Leaflet** - Maps library (loaded via CDN, not npm)
 - **leaflet-polylinedecorator** - Leaflet plugin for polyline arrows (loaded via CDN)

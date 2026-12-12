@@ -1,6 +1,11 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 
-import { findSlowPeriodsWithRanges, mergeNearbyPeriods, processSlowSequence } from './data-analyzer';
+import {
+  findSlowPeriodsWithRanges,
+  findTimestampGaps,
+  mergeNearbyPeriods,
+  processSlowSequence,
+} from './data-analyzer';
 import { SEMICIRCLE_TO_DEGREES } from '../utils/gps-utils';
 import type { FitRecord, SlowPeriod, TimeRange, TimestampGap } from '../types/app-types';
 
@@ -75,6 +80,202 @@ describe('data-analyzer helpers', () => {
       expect(periods[1].recordCount).toBe(3);
       expect(periods[1].startTime.getTime()).toBe(new Date(baseTime.getTime() + 600_000).getTime());
       expect(periods[1].endTime.getTime()).toBe(new Date(baseTime.getTime() + 720_000).getTime());
+    });
+
+    it('returns empty array when no ranges selected', () => {
+      const records: FitRecord[] = [
+        createRecord(0, 0.5, { distance: 0 }),
+        createRecord(5 * 60_000, 0.5, { distance: 0 }),
+      ];
+
+      expect(findSlowPeriodsWithRanges(records, [])).toEqual([]);
+    });
+
+    it('handles empty records array', () => {
+      expect(findSlowPeriodsWithRanges([], ['2to5', '5to10'])).toEqual([]);
+    });
+
+    it('finds slow periods that match selected time ranges', () => {
+      const records: FitRecord[] = [
+        createRecord(0, 2.0, { distance: 0 }),
+        createRecord(60_000, 2.0, { distance: 100 }),
+        // 6-minute slow period (matches 5to10)
+        createRecord(120_000, 0.5, { distance: 200 }),
+        createRecord(180_000, 0.5, { distance: 220 }),
+        createRecord(240_000, 0.5, { distance: 240 }),
+        createRecord(300_000, 0.5, { distance: 260 }),
+        createRecord(360_000, 0.5, { distance: 280 }),
+        createRecord(480_000, 0.5, { distance: 300 }),
+        createRecord(540_000, 2.0, { distance: 400 }),
+      ];
+
+      const result = findSlowPeriodsWithRanges(records, ['5to10']);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].startTime).toEqual(records[2].timestamp);
+      expect(result[0].endTime).toEqual(records[7].timestamp);
+      expect(result[0].recordCount).toBe(6);
+      expect(result[0].isGap).toBeUndefined();
+    });
+
+    it('filters out slow periods that do not match selected ranges', () => {
+      const records: FitRecord[] = [
+        createRecord(0, 0.5, { distance: 0 }),
+        createRecord(60_000, 0.5, { distance: 20 }),
+        createRecord(180_000, 0.5, { distance: 40 }),
+        createRecord(240_000, 2.0, { distance: 100 }),
+      ];
+
+      expect(findSlowPeriodsWithRanges(records, ['5to10'])).toHaveLength(0);
+    });
+
+    it('handles multiple slow periods with different ranges and sorts chronologically', () => {
+      const records: FitRecord[] = [
+        // 3-minute slow period (matches 2to5)
+        createRecord(0, 0.5, { distance: 0 }),
+        createRecord(60_000, 0.5, { distance: 20 }),
+        createRecord(180_000, 0.5, { distance: 40 }),
+        createRecord(240_000, 2.0, { distance: 100 }),
+        // 7-minute slow period (matches 5to10)
+        createRecord(300_000, 0.5, { distance: 150 }),
+        createRecord(360_000, 0.5, { distance: 170 }),
+        createRecord(420_000, 0.5, { distance: 190 }),
+        createRecord(480_000, 0.5, { distance: 210 }),
+        createRecord(540_000, 0.5, { distance: 230 }),
+        createRecord(600_000, 0.5, { distance: 250 }),
+        createRecord(720_000, 0.5, { distance: 270 }),
+        createRecord(780_000, 2.0, { distance: 350 }),
+      ];
+
+      const result = findSlowPeriodsWithRanges(records, ['2to5', '5to10']);
+
+      expect(result).toHaveLength(2);
+      expect(result[0].startTime).toEqual(records[0].timestamp);
+      expect(result[1].startTime).toEqual(records[4].timestamp);
+      expect(result[0].startTime.getTime()).toBeLessThan(result[1].startTime.getTime());
+    });
+
+    it('uses enhanced speed over regular speed when available', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), speed: 2.0, enhancedSpeed: 0.5, distance: 0 },
+        { timestamp: new Date(baseTime.getTime() + 60_000), speed: 2.0, enhancedSpeed: 0.5, distance: 30 },
+        { timestamp: new Date(baseTime.getTime() + 120_000), speed: 2.0, enhancedSpeed: 0.5, distance: 50 },
+        { timestamp: new Date(baseTime.getTime() + 240_000), speed: 5.0, enhancedSpeed: 5.0, distance: 100 },
+      ];
+
+      const result = findSlowPeriodsWithRanges(records, ['2to5']);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].recordCount).toBe(3);
+    });
+
+    it('handles activity ending with slow period', () => {
+      const records: FitRecord[] = [
+        createRecord(0, 2.0, { distance: 0 }),
+        createRecord(60_000, 0.5, { distance: 100 }),
+        createRecord(120_000, 0.5, { distance: 120 }),
+        createRecord(180_000, 0.5, { distance: 140 }),
+        createRecord(240_000, 0.5, { distance: 160 }),
+        createRecord(300_000, 0.5, { distance: 180 }),
+        createRecord(420_000, 0.5, { distance: 200 }),
+      ];
+
+      const result = findSlowPeriodsWithRanges(records, ['5to10']);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].startTime).toEqual(records[1].timestamp);
+      expect(result[0].endTime).toEqual(records[6].timestamp);
+    });
+
+    it('handles records with missing speed data', () => {
+      const records: FitRecord[] = [
+        createRecord(0, 2.0, { distance: 0 }),
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 100 },
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 120 },
+        { timestamp: new Date(baseTime.getTime() + 300_000), distance: 140 },
+        createRecord(360_000, 2.0, { distance: 200 }),
+      ];
+
+      const result = findSlowPeriodsWithRanges(records, ['2to5']);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].recordCount).toBe(3);
+    });
+
+    it('includes GPS coordinates when available', () => {
+      const records: FitRecord[] = [
+        createRecord(0, 0.5, { distance: 0, positionLat: 612553967, positionLong: -2193335 }),
+        createRecord(180_000, 0.5, { distance: 40, positionLat: 612553968, positionLong: -2193336 }),
+        createRecord(240_000, 2.0, { distance: 100 }),
+      ];
+
+      const result = findSlowPeriodsWithRanges(records, ['2to5']);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].gpsPoints.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('findTimestampGaps', () => {
+    it('identifies gaps larger than threshold', () => {
+      const records: FitRecord[] = [
+        {
+          timestamp: new Date('2024-01-01T10:00:00Z'),
+          distance: 1000,
+          positionLat: 612553967,
+          positionLong: -2193335,
+        },
+        {
+          timestamp: new Date('2024-01-01T10:10:00Z'),
+          distance: 1000,
+          positionLat: 612553968,
+          positionLong: -2193336,
+        },
+      ];
+
+      const gaps = findTimestampGaps(records, 5 * 60_000);
+
+      expect(gaps).toHaveLength(1);
+      expect(gaps[0].gapDurationMinutes).toBe(10);
+      expect(gaps[0].startTime).toEqual(records[0].timestamp);
+      expect(gaps[0].endTime).toEqual(records[1].timestamp);
+      expect(gaps[0].startGpsPoint).toHaveLength(2);
+      expect(gaps[0].endGpsPoint).toHaveLength(2);
+    });
+
+    it('ignores gaps smaller than threshold', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date('2024-01-01T10:00:00Z'), distance: 1000 },
+        { timestamp: new Date('2024-01-01T10:02:00Z'), distance: 1000 },
+      ];
+
+      expect(findTimestampGaps(records, 5 * 60_000)).toHaveLength(0);
+    });
+
+    it('handles records without GPS coordinates', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date('2024-01-01T10:00:00Z'), distance: 1000 },
+        { timestamp: new Date('2024-01-01T10:10:00Z'), distance: 1000 },
+      ];
+
+      const gaps = findTimestampGaps(records, 5 * 60_000);
+
+      expect(gaps).toHaveLength(1);
+      expect(gaps[0].startGpsPoint).toBeNull();
+      expect(gaps[0].endGpsPoint).toBeNull();
+    });
+
+    it('handles empty records array', () => {
+      expect(findTimestampGaps([])).toEqual([]);
+    });
+
+    it('skips records without timestamps', () => {
+      const records: FitRecord[] = [
+        { distance: 1000 },
+        { timestamp: new Date('2024-01-01T10:00:00Z'), distance: 1000 },
+      ];
+
+      expect(findTimestampGaps(records)).toHaveLength(0);
     });
   });
 
@@ -205,6 +406,57 @@ describe('data-analyzer helpers', () => {
 
       expect(processSlowSequence(slowSequence(durationMs), [range])).not.toBeNull();
       expect(processSlowSequence(slowSequence(durationMs), [otherRange])).toBeNull();
+    });
+
+    it('processes slow sequence metadata and GPS points', () => {
+      const records: FitRecord[] = [
+        {
+          timestamp: new Date('2024-01-01T10:00:00Z'),
+          distance: 1000,
+          positionLat: 612553967,
+          positionLong: -2193335,
+        },
+        {
+          timestamp: new Date('2024-01-01T10:05:00Z'),
+          distance: 1000,
+          positionLat: 612553968,
+          positionLong: -2193336,
+        },
+      ];
+
+      const result = processSlowSequence(records, ['2to5', '5to10']);
+
+      expect(result).not.toBeNull();
+      expect(result?.startTime).toEqual(records[0].timestamp);
+      expect(result?.endTime).toEqual(records[1].timestamp);
+      expect(result?.recordCount).toBe(2);
+      expect(result?.startDistance).toBe(1000);
+      expect(result?.endDistance).toBe(1000);
+      expect(result?.gpsPoints).toHaveLength(2);
+    });
+
+    it('returns null for empty sequence', () => {
+      expect(processSlowSequence([], ['2to5'])).toBeNull();
+    });
+
+    it('uses start distance as fallback when end distance is missing', () => {
+      const records: FitRecord[] = [
+        {
+          timestamp: new Date('2024-01-01T10:00:00Z'),
+          distance: 1000,
+          positionLat: 612553967,
+          positionLong: -2193335,
+        },
+        {
+          timestamp: new Date('2024-01-01T10:03:00Z'),
+          positionLat: 612553968,
+          positionLong: -2193336,
+        },
+      ];
+
+      const result = processSlowSequence(records, ['2to5']);
+
+      expect(result?.endDistance).toBe(1000);
     });
   });
 

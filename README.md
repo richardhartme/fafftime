@@ -27,23 +27,18 @@ src/
 │  ├─ components/     # Feature-focused UI components (summary cards, lists, dropzone)
 │  ├─ hooks/          # Shared UI hooks for analysis results and map lifecycle
 │  └─ map-manager.ts  # Leaflet integration shared by the React layer
-├─ components/ui/     # shadcn/ui components (created when first added via the shadcn CLI)
-├─ lib/               # Shared utilities (clsx + tailwind-merge helpers)
-├─ utils/             # Cross-cutting helpers (constants, analytics, GPS/time math, CSV export)
+├─ utils/             # Cross-cutting helpers (constants, analytics, GPS/time math, CSV export, Leaflet guard)
 ├─ types/             # Shared TypeScript definitions consumed across modules
 ├─ assets/            # Static assets (icons, example FIT data, images)
 ├─ main.tsx           # React entry point
-├─ main.ts            # Analysis API surface consumed by tests
 ├─ site.webmanifest   # Web app manifest (copied to dist/ at build time)
 └─ tailwind.css       # Tailwind entry stylesheet
 
-index.html            # Vite HTML template (loads Leaflet via CDN)
-vite.config.ts        # Vite dev server and build configuration
-vitest.config.js      # Testing configuration (JSDOM, coverage)
+index.html            # Vite HTML template (loads Leaflet via CDN with SRI)
+vite.config.ts        # Vite dev server, build, and Vitest configuration
 eslint.config.mjs     # ESLint flat config (typescript-eslint, react-hooks)
 tailwind.config.js    # Tailwind configuration
 postcss.config.js     # PostCSS configuration
-components.json       # shadcn/ui configuration
 deploy.sh             # Production deploy script invoked via npm scripts
 Dockerfile            # Multi-stage build (Node build, nginx serve)
 nginx.conf            # nginx config used by the Docker image
@@ -69,6 +64,7 @@ npm start           # Vite dev server with hot reload at http://localhost:3000
 npm run dev         # same as npm start (npm run serve is also an alias)
 npm run build       # create a production bundle in dist/
 npm run preview     # serve the production build locally
+npm run typecheck   # run TypeScript type checking (tsc --noEmit)
 npm run lint        # run ESLint
 ```
 
@@ -81,7 +77,7 @@ npm run test:coverage  # generate coverage reports in coverage/
 npm run test:ui        # open the Vitest UI (requires @vitest/ui)
 ```
 
-Tests are colocated with the code they cover (`src/**/*.test.ts`), including the exported analysis API in `src/main.test.ts`. Add coverage for new analysis branches and verify changes locally before opening a PR. See [TESTING.md](TESTING.md) for more detail.
+Tests are colocated with the code they cover (`src/**/*.test.ts`). Add coverage for new analysis branches and verify changes locally before opening a PR. See [TESTING.md](TESTING.md) for more detail.
 
 ## Deployment
 
@@ -96,7 +92,7 @@ There is no staging environment, so preview the production bundle locally with `
 ## Tech Stack
 
 - **UI**: React 18 + TypeScript + custom hooks/components
-- **Styling**: Tailwind CSS + PostCSS, shadcn/ui (class-variance-authority, clsx, tailwind-merge, tailwindcss-animate)
+- **Styling**: Tailwind CSS + PostCSS
 - **Analysis**: Pure TypeScript modules in `src/core/` using Garmin's FIT SDK
 - **Mapping**: Leaflet + leaflet-polylinedecorator (loaded via CDN) with OpenStreetMap tiles
 - **Tooling**: Vite 7, Vitest, ESLint (typescript-eslint), vite-plugin-static-copy
@@ -105,7 +101,7 @@ There is no staging environment, so preview the production bundle locally with `
 ## Contributing
 
 1. Create a feature branch and install dependencies.
-2. Keep TypeScript happy (`npx tsc --noEmit` or your editor's TS integration helps catch errors early — `vite build` does not type-check).
+2. Keep TypeScript happy (`npm run typecheck` or your editor's TS integration helps catch errors early — `vite build` does not type-check).
 3. Run `npm run lint` and `npm test` before opening a PR; CI runs lint, typecheck, tests and build on every PR. Share screenshots for UI-visible tweaks.
 4. Mention breaking analysis changes or new configuration defaults in the PR description.
 
