@@ -12,6 +12,7 @@
     "serve": "vite",
     "start": "vite",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "test": "vitest",
     "test:watch": "vitest --watch",
     "test:coverage": "vitest --coverage",
@@ -31,12 +32,8 @@
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.0.1",
     "@garmin/fitsdk": "^21.178.0",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "tailwind-merge": "^3.4.0",
-    "tailwindcss-animate": "^1.0.7"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -54,7 +51,6 @@
     "globals": "^17.13.0",
     "jsdom": "^26.1.0",
     "postcss": "^8.5.6",
-    "shadcn": "^3.5.0",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.72.0",

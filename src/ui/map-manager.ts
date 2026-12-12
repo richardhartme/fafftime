@@ -5,9 +5,8 @@
 import type { Layer, Map as LeafletMap, Polyline as LeafletPolyline, PolylineOptions } from 'leaflet';
 import { FitData, SlowPeriod, TimestampGap } from '../types/app-types';
 import { convertGpsCoordinates } from '../utils/gps-utils';
+import { getLeaflet, type LeafletNamespace } from '../utils/leaflet';
 import { formatDuration, periodDurationSeconds } from '../utils/time-utils';
-
-declare const L: typeof import('leaflet');
 
 // Global State
 let activityMap: LeafletMap | null = null;
@@ -43,6 +42,7 @@ const GAP_END_MARKER_CLASS = 'flex items-center justify-center rounded border bo
 const START_MARKER_CLASS = 'flex h-[20px] w-[20px] items-center justify-center rounded-full bg-green-600 text-[12px] font-bold text-white';
 const END_MARKER_CLASS = 'flex h-[20px] w-[20px] items-center justify-center rounded-full bg-red-600 text-[12px] font-bold text-white';
 const NO_GPS_MESSAGE_CLASS = 'flex h-full items-center justify-center italic text-gray-500';
+const MAP_UNAVAILABLE_MESSAGE = 'Map unavailable — failed to load mapping library.';
 
 /**
  * Initializes the main activity map with GPS route and markers
@@ -65,13 +65,23 @@ export function initializeMap(fitData: FitData): void {
   // Show map container
   mapContainerElement.style.display = 'block';
 
+  const leaflet = getLeaflet();
+  if (!leaflet) {
+    console.warn('Leaflet library is not available; map rendering skipped.');
+    const activityMapElement = document.getElementById('activity-map');
+    if (activityMapElement) {
+      renderMapMessage(activityMapElement, MAP_UNAVAILABLE_MESSAGE);
+    }
+    return;
+  }
+
   // Initialize map if not already created
   if (!activityMap) {
     // Center map on first GPS point
-    activityMap = L.map('activity-map').setView(gpsPoints[0], 13);
+    activityMap = leaflet.map('activity-map').setView(gpsPoints[0], 13);
 
     // Add tile layer (OpenStreetMap)
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(activityMap);
   } else {
@@ -80,7 +90,7 @@ export function initializeMap(fitData: FitData): void {
       if (!activityMap) {
         return;
       }
-      if (layer instanceof L.Polyline || layer instanceof L.Marker) {
+      if (layer instanceof leaflet.Polyline || layer instanceof leaflet.Marker) {
         activityMap.removeLayer(layer);
       }
     });
@@ -92,11 +102,11 @@ export function initializeMap(fitData: FitData): void {
   }
 
   // Add activity route as polyline
-  const polyline = L.polyline(gpsPoints, { color: 'red', weight: 3 }).addTo(mapInstance);
+  const polyline = leaflet.polyline(gpsPoints, { color: 'red', weight: 3 }).addTo(mapInstance);
 
   // Add start marker
   if (gpsPoints.length > 0) {
-    L.marker(gpsPoints[0])
+    leaflet.marker(gpsPoints[0])
       .addTo(mapInstance)
       .bindPopup('Start');
   }
@@ -104,7 +114,7 @@ export function initializeMap(fitData: FitData): void {
   // Add end marker if different from start
   if (gpsPoints.length > 1) {
     const endPoint = gpsPoints[gpsPoints.length - 1];
-    L.marker(endPoint)
+    leaflet.marker(endPoint)
       .addTo(mapInstance)
       .bindPopup('End');
   }
@@ -117,7 +127,8 @@ export function initializeMap(fitData: FitData): void {
  * Updates map overlays to show/hide slow periods and recording gaps
  */
 export function updateMapOverlays(showOverlays: boolean = true): void {
-  if (!activityMap || !currentSlowPeriods) {
+  const leaflet = getLeaflet();
+  if (!leaflet || !activityMap || !currentSlowPeriods) {
     return;
   }
 
@@ -139,9 +150,9 @@ export function updateMapOverlays(showOverlays: boolean = true): void {
   // Add markers for each slow period or gap
   currentSlowPeriods.forEach((period, index) => {
     if (period.isGap) {
-      addGapOverlayToMap(period, index);
+      addGapOverlayToMap(leaflet, period, index);
     } else {
-      addSlowPeriodOverlayToMap(period, index);
+      addSlowPeriodOverlayToMap(leaflet, period, index);
     }
   });
 }
@@ -149,7 +160,7 @@ export function updateMapOverlays(showOverlays: boolean = true): void {
 /**
  * Adds gap overlay markers and lines to the map
  */
-function addGapOverlayToMap(period: SlowPeriod, index: number): void {
+function addGapOverlayToMap(leaflet: LeafletNamespace, period: SlowPeriod, index: number): void {
   const map = activityMap;
   if (!map) {
     return;
@@ -163,8 +174,8 @@ function addGapOverlayToMap(period: SlowPeriod, index: number): void {
 
   if (gap.startGpsPoint) {
     const gapOverlayHtml = `<div class="${GAP_OVERLAY_MARKER_CLASS}"><i class="fa-solid fa-circle-pause" aria-hidden="true"></i></div>`;
-    const marker = L.marker(gap.startGpsPoint, {
-      icon: L.divIcon({
+    const marker = leaflet.marker(gap.startGpsPoint, {
+      icon: leaflet.divIcon({
         className: GAP_OVERLAY_MARKER_CLASS,
         html: gapOverlayHtml,
         iconSize: [20, 20],
@@ -179,7 +190,7 @@ function addGapOverlayToMap(period: SlowPeriod, index: number): void {
 
   if (gap.endGpsPoint && gap.startGpsPoint) {
     // Add dashed line for gap if both points exist
-    const line = L.polyline([gap.startGpsPoint, gap.endGpsPoint], {
+    const line = leaflet.polyline([gap.startGpsPoint, gap.endGpsPoint], {
       color: '#dc3545',
       weight: 3,
       opacity: 0.8,
@@ -196,7 +207,7 @@ function addGapOverlayToMap(period: SlowPeriod, index: number): void {
 /**
  * Adds slow period overlay markers and lines to the map
  */
-function addSlowPeriodOverlayToMap(period: SlowPeriod, index: number): void {
+function addSlowPeriodOverlayToMap(leaflet: LeafletNamespace, period: SlowPeriod, index: number): void {
   const map = activityMap;
   if (!map) {
     return;
@@ -206,8 +217,8 @@ function addSlowPeriodOverlayToMap(period: SlowPeriod, index: number): void {
     const centerPoint = period.gpsPoints[Math.floor(period.gpsPoints.length / 2)];
 
     const slowOverlayHtml = `<div class="${SLOW_OVERLAY_MARKER_CLASS}"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i></div>`;
-    const marker = L.marker(centerPoint, {
-      icon: L.divIcon({
+    const marker = leaflet.marker(centerPoint, {
+      icon: leaflet.divIcon({
         className: SLOW_OVERLAY_MARKER_CLASS,
         html: slowOverlayHtml,
         iconSize: [20, 20]
@@ -221,7 +232,7 @@ function addSlowPeriodOverlayToMap(period: SlowPeriod, index: number): void {
 
     // Add highlighted route for slow period if multiple points
     if (period.gpsPoints.length > 1) {
-      const line = L.polyline(period.gpsPoints, {
+      const line = leaflet.polyline(period.gpsPoints, {
         color: '#ffc107',
         weight: 3,
         opacity: 0.9,
@@ -246,6 +257,7 @@ export function setCurrentSlowPeriods(slowPeriods: SlowPeriod[]): void {
  * Creates mini-maps for individual slow periods and recording gaps
  */
 export function initializeCombinedMiniMaps(periods: SlowPeriod[], fullRoute: [number, number][]): void {
+  const leaflet = getLeaflet();
   const activeMapIds = new Set<string>();
 
   periods.forEach((period, index) => {
@@ -259,10 +271,16 @@ export function initializeCombinedMiniMaps(periods: SlowPeriod[], fullRoute: [nu
     activeMapIds.add(mapId);
     destroyMiniMap(mapId);
 
+    if (!leaflet) {
+      disableFullRouteToggle(mapId);
+      showNoGpsMessage(mapElement, MAP_UNAVAILABLE_MESSAGE);
+      return;
+    }
+
     if (period.isGap) {
-      initializeGapMiniMap(period, index, mapElement, mapId, fullRoute);
+      initializeGapMiniMap(leaflet, period, index, mapElement, mapId, fullRoute);
     } else {
-      initializeSlowPeriodMiniMap(period, index, mapElement, mapId, fullRoute);
+      initializeSlowPeriodMiniMap(leaflet, period, index, mapElement, mapId, fullRoute);
     }
   });
 
@@ -278,6 +296,7 @@ export function initializeCombinedMiniMaps(periods: SlowPeriod[], fullRoute: [nu
  * Initializes a mini-map for a recording gap
  */
 function initializeGapMiniMap(
+  leaflet: LeafletNamespace,
   period: SlowPeriod,
   index: number,
   mapElement: HTMLElement,
@@ -298,14 +317,14 @@ function initializeGapMiniMap(
     return;
   }
 
-  const miniMap = createBasicMiniMap(mapId);
-  setupFullRouteToggle(mapId, miniMap, fullRoute);
+  const miniMap = createBasicMiniMap(leaflet, mapId);
+  setupFullRouteToggle(leaflet, mapId, miniMap, fullRoute);
   const availablePoints = collectAvailableGpsPoints(gap);
 
   if (availablePoints.length === 1) {
-    setupSinglePointGapMap(miniMap, gap, index, availablePoints[0]);
+    setupSinglePointGapMap(leaflet, miniMap, gap, index, availablePoints[0]);
   } else {
-    setupDualPointGapMap(miniMap, gap, index);
+    setupDualPointGapMap(leaflet, miniMap, gap, index);
   }
 }
 
@@ -313,6 +332,7 @@ function initializeGapMiniMap(
  * Initializes a mini-map for a slow period
  */
 function initializeSlowPeriodMiniMap(
+  leaflet: LeafletNamespace,
   period: SlowPeriod,
   index: number,
   mapElement: HTMLElement,
@@ -325,21 +345,21 @@ function initializeSlowPeriodMiniMap(
     return;
   }
 
-  const miniMap = createBasicMiniMap(mapId);
-  setupFullRouteToggle(mapId, miniMap, fullRoute);
+  const miniMap = createBasicMiniMap(leaflet, mapId);
+  setupFullRouteToggle(leaflet, mapId, miniMap, fullRoute);
 
   if (period.gpsPoints.length === 1) {
-    setupSinglePointSlowPeriodMap(miniMap, period, index);
+    setupSinglePointSlowPeriodMap(leaflet, miniMap, period, index);
   } else {
-    setupMultiPointSlowPeriodMap(miniMap, period);
+    setupMultiPointSlowPeriodMap(leaflet, miniMap, period);
   }
 }
 
 /**
  * Creates a basic mini-map with common settings
  */
-function createBasicMiniMap(mapId: string): LeafletMap {
-  const miniMap = L.map(mapId, {
+function createBasicMiniMap(leaflet: LeafletNamespace, mapId: string): LeafletMap {
+  const miniMap = leaflet.map(mapId, {
     zoomControl: true,
     attributionControl: false,
     dragging: true,
@@ -348,7 +368,7 @@ function createBasicMiniMap(mapId: string): LeafletMap {
     touchZoom: true
   });
 
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: ''
   }).addTo(miniMap);
 
@@ -357,7 +377,12 @@ function createBasicMiniMap(mapId: string): LeafletMap {
   return miniMap;
 }
 
-function setupFullRouteToggle(mapId: string, miniMap: LeafletMap, fullRoute: [number, number][]): void {
+function setupFullRouteToggle(
+  leaflet: LeafletNamespace,
+  mapId: string,
+  miniMap: LeafletMap,
+  fullRoute: [number, number][]
+): void {
   const toggleInput = document.querySelector(`input[data-mini-map-id="${mapId}"]`) as ToggleInputWithHandler | null;
 
   if (!toggleInput) {
@@ -379,7 +404,7 @@ function setupFullRouteToggle(mapId: string, miniMap: LeafletMap, fullRoute: [nu
 
   const handleChange = () => {
     if (toggleInput.checked) {
-      addFullRouteOverlay(mapId, miniMap, fullRoute);
+      addFullRouteOverlay(leaflet, mapId, miniMap, fullRoute);
     } else {
       removeFullRouteOverlay(mapId);
     }
@@ -406,10 +431,15 @@ function disableFullRouteToggle(mapId: string): void {
   removeFullRouteOverlay(mapId);
 }
 
-function addFullRouteOverlay(mapId: string, miniMap: LeafletMap, fullRoute: [number, number][]): void {
+function addFullRouteOverlay(
+  leaflet: LeafletNamespace,
+  mapId: string,
+  miniMap: LeafletMap,
+  fullRoute: [number, number][]
+): void {
   removeFullRouteOverlay(mapId);
 
-  const overlay = plotFullRouteOnMiniMap(miniMap, fullRoute);
+  const overlay = plotFullRouteOnMiniMap(leaflet, miniMap, fullRoute);
   if (overlay) {
     fullRouteOverlaysByMapId.set(mapId, overlay);
   }
@@ -432,12 +462,16 @@ function removeFullRouteOverlay(mapId: string): void {
 /**
  * Plots the full activity route on a mini-map when GPS data is available
  */
-function plotFullRouteOnMiniMap(miniMap: LeafletMap, fullRoute: [number, number][]): FullRouteOverlay | null {
+function plotFullRouteOnMiniMap(
+  leaflet: LeafletNamespace,
+  miniMap: LeafletMap,
+  fullRoute: [number, number][]
+): FullRouteOverlay | null {
   if (!fullRoute || fullRoute.length < 2) {
     return null;
   }
 
-  const fullRouteLine = L.polyline(fullRoute, {
+  const fullRouteLine = leaflet.polyline(fullRoute, {
     color: 'red',
     weight: 3,
     opacity: 0.6,
@@ -445,7 +479,7 @@ function plotFullRouteOnMiniMap(miniMap: LeafletMap, fullRoute: [number, number]
     className: 'full-route-overlay'
   }).addTo(miniMap);
 
-  const decorator = addDirectionalChevrons(miniMap, fullRouteLine);
+  const decorator = addDirectionalChevrons(leaflet, miniMap, fullRouteLine);
 
   return {
     polyline: fullRouteLine,
@@ -454,17 +488,24 @@ function plotFullRouteOnMiniMap(miniMap: LeafletMap, fullRoute: [number, number]
 }
 
 /**
+ * Renders a centered status/fallback message inside a map container
+ */
+function renderMapMessage(mapElement: HTMLElement, message: string): void {
+  while (mapElement.firstChild) {
+    mapElement.removeChild(mapElement.firstChild);
+  }
+  const messageElement = document.createElement('div');
+  messageElement.className = NO_GPS_MESSAGE_CLASS;
+  messageElement.textContent = message;
+  mapElement.appendChild(messageElement);
+}
+
+/**
  * Shows a "no GPS data" message in the map element
  */
 function showNoGpsMessage(mapElement: HTMLElement, message: string): void {
   destroyMiniMap(mapElement.id);
-  while (mapElement.firstChild) {
-    mapElement.removeChild(mapElement.firstChild);
-  }
-  const noGpsElement = document.createElement('div');
-  noGpsElement.className = NO_GPS_MESSAGE_CLASS;
-  noGpsElement.textContent = message;
-  mapElement.appendChild(noGpsElement);
+  renderMapMessage(mapElement, message);
 }
 
 /**
@@ -481,6 +522,7 @@ function collectAvailableGpsPoints(gap: TimestampGap): [number, number][] {
  * Sets up a gap mini-map with a single GPS point
  */
 function setupSinglePointGapMap(
+  leaflet: LeafletNamespace,
   miniMap: LeafletMap,
   gap: TimestampGap,
   index: number,
@@ -501,8 +543,8 @@ function setupSinglePointGapMap(
         popup: `Recording Gap ${index + 1} - Recording resumed here`,
       };
 
-  L.marker(point, {
-    icon: L.divIcon({
+  leaflet.marker(point, {
+    icon: leaflet.divIcon({
       className: markerConfig.className,
       html: markerConfig.html,
       iconSize: markerConfig.size
@@ -516,6 +558,7 @@ function setupSinglePointGapMap(
  * Sets up a gap mini-map with both start and end GPS points
  */
 function setupDualPointGapMap(
+  leaflet: LeafletNamespace,
   miniMap: LeafletMap,
   gap: TimestampGap,
   index: number
@@ -525,8 +568,8 @@ function setupDualPointGapMap(
   }
 
   // Add start marker
-  L.marker(gap.startGpsPoint, {
-    icon: L.divIcon({
+  leaflet.marker(gap.startGpsPoint, {
+    icon: leaflet.divIcon({
       className: GAP_START_MARKER_CLASS,
       html: `<div class="${GAP_START_MARKER_CLASS}">Stop</div>`,
       iconSize: [40, 25]
@@ -534,8 +577,8 @@ function setupDualPointGapMap(
   }).addTo(miniMap).bindPopup(`Recording Gap ${index + 1} - Recording stopped`);
 
   // Add end marker
-  L.marker(gap.endGpsPoint, {
-    icon: L.divIcon({
+  leaflet.marker(gap.endGpsPoint, {
+    icon: leaflet.divIcon({
       className: GAP_END_MARKER_CLASS,
       html: `<div class="${GAP_END_MARKER_CLASS}">Resume</div>`,
       iconSize: [50, 25]
@@ -543,14 +586,14 @@ function setupDualPointGapMap(
   }).addTo(miniMap).bindPopup(`Recording Gap ${index + 1} - Recording resumed`);
 
   // Add dashed line
-  L.polyline([gap.startGpsPoint, gap.endGpsPoint], {
+  leaflet.polyline([gap.startGpsPoint, gap.endGpsPoint], {
     color: '#dc3545',
     weight: 4,
     opacity: 0.7,
     dashArray: '10, 10'
   }).addTo(miniMap);
 
-  const bounds = L.latLngBounds([gap.startGpsPoint, gap.endGpsPoint]);
+  const bounds = leaflet.latLngBounds([gap.startGpsPoint, gap.endGpsPoint]);
   miniMap.fitBounds(bounds, { padding: [20, 20] });
 }
 
@@ -558,12 +601,13 @@ function setupDualPointGapMap(
  * Sets up a slow period mini-map with a single GPS point
  */
 function setupSinglePointSlowPeriodMap(
+  leaflet: LeafletNamespace,
   miniMap: LeafletMap,
   period: SlowPeriod,
   index: number
 ): void {
   const point = period.gpsPoints[0];
-  L.marker(point)
+  leaflet.marker(point)
     .addTo(miniMap)
     .bindPopup(`Slow period ${index + 1}`);
 
@@ -574,18 +618,19 @@ function setupSinglePointSlowPeriodMap(
  * Sets up a slow period mini-map with multiple GPS points
  */
 function setupMultiPointSlowPeriodMap(
+  leaflet: LeafletNamespace,
   miniMap: LeafletMap,
   period: SlowPeriod
 ): void {
-  const polyline = L.polyline(period.gpsPoints, {
+  const polyline = leaflet.polyline(period.gpsPoints, {
     color: '#ffc107',
     weight: 4,
     opacity: 0.8
   }).addTo(miniMap);
 
   // Add start marker
-  L.marker(period.gpsPoints[0], {
-    icon: L.divIcon({
+  leaflet.marker(period.gpsPoints[0], {
+    icon: leaflet.divIcon({
       className: START_MARKER_CLASS,
       html: `<div class="${START_MARKER_CLASS}">S</div>`,
       iconSize: [20, 20]
@@ -593,8 +638,8 @@ function setupMultiPointSlowPeriodMap(
   }).addTo(miniMap);
 
   // Add end marker
-  L.marker(period.gpsPoints[period.gpsPoints.length - 1], {
-    icon: L.divIcon({
+  leaflet.marker(period.gpsPoints[period.gpsPoints.length - 1], {
+    icon: leaflet.divIcon({
       className: END_MARKER_CLASS,
       html: `<div class="${END_MARKER_CLASS}">E</div>`,
       iconSize: [20, 20]
@@ -607,8 +652,12 @@ function setupMultiPointSlowPeriodMap(
 /**
  * Adds chevron markers along a polyline to show travel direction
  */
-function addDirectionalChevrons(miniMap: LeafletMap, polyline: LeafletPolyline): Layer | null {
-  if (typeof L.polylineDecorator !== 'function' || !L.Symbol || typeof L.Symbol.arrowHead !== 'function') {
+function addDirectionalChevrons(
+  leaflet: LeafletNamespace,
+  miniMap: LeafletMap,
+  polyline: LeafletPolyline
+): Layer | null {
+  if (typeof leaflet.polylineDecorator !== 'function' || !leaflet.Symbol || typeof leaflet.Symbol.arrowHead !== 'function') {
     return null;
   }
 
@@ -617,12 +666,12 @@ function addDirectionalChevrons(miniMap: LeafletMap, polyline: LeafletPolyline):
   const arrowWeight = polylineOptions.weight ?? 3;
   const arrowOpacity = polylineOptions.opacity ?? 0.9;
 
-  const decorator = L.polylineDecorator(polyline, {
+  const decorator = leaflet.polylineDecorator(polyline, {
     patterns: [
       {
         offset: 25,
         repeat: 240,
-        symbol: L.Symbol.arrowHead({
+        symbol: leaflet.Symbol.arrowHead({
           pixelSize: Math.max(10, arrowWeight * 3),
           polygon: false,
           pathOptions: {

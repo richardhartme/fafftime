@@ -20,20 +20,24 @@ npx vitest run -t "findTimestampGaps"
 
 ## Test Structure
 
-Tests are colocated with their source files and picked up by the `src/**/*.test.ts` pattern in `vitest.config.js`:
+Tests are colocated with their source files and picked up by the `src/**/*.test.*` pattern in `vite.config.ts`:
 
 | Test file | Covers |
 | --- | --- |
-| `src/main.test.ts` | The exported analysis API in `src/main.ts` (timestamp gaps, slow periods, formatting helpers) |
 | `src/core/analysis.test.ts` | `buildAnalysisResult` and `calculateSlowPeriodStatistics` |
-| `src/core/data-analyzer.test.ts` | Slow period and recording gap detection helpers |
+| `src/core/data-analyzer.test.ts` | Slow period detection, `findTimestampGaps`, merging, and recording gap helpers |
 | `src/core/fit-parser.test.ts` | `decodeFitFile` and `extractActivityTimes` (with `@garmin/fitsdk` mocked) |
+| `src/ui/map-manager.test.ts` | Graceful map degradation when Leaflet CDN is unavailable |
+| `src/utils/constants.test.ts` | Threshold options and formatted constants |
+| `src/utils/csv-export.test.ts` | CSV export formatting |
 | `src/utils/gps-utils.test.ts` | Semicircle → degree conversion and GPS helpers |
+| `src/utils/leaflet.test.ts` | Safe global Leaflet accessor |
+| `src/utils/map-links.test.ts` | Google Maps and Street View URL generation |
 | `src/utils/time-utils.test.ts` | Duration formatting and time range matching |
 
 ### Configuration
 
-- `vitest.config.js` sets up the jsdom environment, global test APIs, the `@` → `src/` alias, and coverage settings.
+- `vite.config.ts` sets up the jsdom environment, global test APIs, the `@` → `src/` alias, and coverage settings under `test`.
 - There is no global setup file. Any mocks are declared in the test file that needs them.
 
 ## Coverage
@@ -79,7 +83,6 @@ Leaflet is loaded from a CDN at runtime and is not available under jsdom. Code t
 - **Use descriptive names**, e.g. `it('returns null when no GPS coordinates are provided')` rather than `it('handles edge case')`.
 - **Cover edge cases** such as empty record arrays, missing GPS data, zero durations, and gaps exactly at the threshold.
 - **Keep tests independent.** Reset mocks in `beforeEach` with `vi.clearAllMocks()` when a file shares mock state.
-- **Export new analysis helpers through `src/main.ts`** if they are part of the public analysis API, and add matching cases to `src/main.test.ts`.
 
 ## Future Testing Goals
 
