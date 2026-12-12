@@ -386,6 +386,49 @@ describe('data-analyzer helpers', () => {
       expect(result).toHaveLength(2);
     });
 
+    it('enforces the 2,000 m route guardrail independently of mergeDistanceMeters', () => {
+      const stop1 = makeGap(0, 180, 10_000, 10_000, [46.84655, 10.50524], [46.84655, 10.50524]);
+      const stop2 = makeGap(600, 780, 13_000, 13_000, [46.84655, 10.50524], [46.84655, 10.50524]);
+
+      const result = mergeNearbyPeriods([stop1, stop2], 500);
+
+      expect(result).toHaveLength(2);
+    });
+
+    it('does not merge periods when FitRecord.distance is missing, but allows genuine zero-distance restarts', () => {
+      const recordsWithoutDistance: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), speed: 0.1, positionLat: toSemicircle(46.84655), positionLong: toSemicircle(10.50524) },
+        { timestamp: new Date(baseTime.getTime() + 90_000), speed: 0.1, positionLat: toSemicircle(46.84655), positionLong: toSemicircle(10.50524) },
+        { timestamp: new Date(baseTime.getTime() + 180_000), speed: 0.1, positionLat: toSemicircle(46.84655), positionLong: toSemicircle(10.50524) },
+        { timestamp: new Date(baseTime.getTime() + 185_000), speed: 5.0, positionLat: toSemicircle(46.85), positionLong: toSemicircle(10.51) },
+        { timestamp: new Date(baseTime.getTime() + 190_000), speed: 0.1, positionLat: toSemicircle(46.84656), positionLong: toSemicircle(10.50525) },
+        { timestamp: new Date(baseTime.getTime() + 280_000), speed: 0.1, positionLat: toSemicircle(46.84656), positionLong: toSemicircle(10.50525) },
+        { timestamp: new Date(baseTime.getTime() + 370_000), speed: 0.1, positionLat: toSemicircle(46.84656), positionLong: toSemicircle(10.50525) },
+      ];
+
+      expect(findSlowPeriodsWithRanges(recordsWithoutDistance, ['2to5', '5to10'], 120_000, [], 100)).toHaveLength(2);
+
+      const recordsAtZeroDistance = recordsWithoutDistance.map(r => ({ ...r, distance: 0 }));
+      const merged = findSlowPeriodsWithRanges(recordsAtZeroDistance, ['2to5', '5to10'], 120_000, [], 100);
+      expect(merged).toHaveLength(1);
+      expect(merged[0].mergedCount).toBe(2);
+    });
+
+    it('preserves summed missing-data duration separately from elapsed span when merging gaps', () => {
+      // Two 3-minute gaps separated by 5 minutes of recorded riding within merge radius -> 11m span, 6m missing data
+      const gap1 = makeGap(0, 180, 10_000, 10_000, [46.84655, 10.50524], [46.84655, 10.50524]);
+      const gap2 = makeGap(480, 660, 10_050, 10_050, [46.84656, 10.50525], [46.84656, 10.50525]);
+
+      const result = mergeNearbyPeriods([gap1, gap2], 100);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].isGap).toBe(true);
+      expect(result[0].endTime.getTime() - result[0].startTime.getTime()).toBe(660_000);
+      expect(result[0].gapDurationSeconds).toBe(360);
+      expect(result[0].gapData?.gapDuration).toBe(360_000);
+      expect(result[0].gapData?.gapDurationMinutes).toBe(6);
+    });
+
     it('does not invent new periods from sub-threshold slowdowns when merging is enabled', () => {
       // Two 75-second slowdowns (< 2 min each) separated by 5 seconds should not become a new period
       const records: FitRecord[] = [

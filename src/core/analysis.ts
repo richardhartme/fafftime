@@ -23,10 +23,10 @@ export function calculateSlowPeriodStatistics(
   const summarise = (entries: typeof timed) => {
     const gaps = entries.filter(({ period }) => period.isGap);
     const gapDurationSeconds = entries.reduce((total, { period, durationSeconds }) => {
-      if (period.isGap) {
-        return total + durationSeconds;
+      if (typeof period.gapDurationSeconds === 'number') {
+        return total + period.gapDurationSeconds;
       }
-      return total + (period.gapDurationSeconds ?? 0);
+      return total + (period.isGap ? durationSeconds : 0);
     }, 0);
 
     return {
