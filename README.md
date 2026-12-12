@@ -24,9 +24,9 @@ src/
 ├─ core/              # Pure TypeScript analysis pipeline and FIT helpers (with colocated tests)
 ├─ ui/
 │  ├─ App.tsx         # React shell wiring up state + layout
-│  ├─ components/     # Feature-focused UI components (summary cards, lists, dropzone)
-│  ├─ hooks/          # Shared UI hooks for analysis results and map lifecycle
-│  └─ map-manager.ts  # Leaflet integration shared by the React layer
+│  ├─ components/     # Feature-focused UI components (summary cards, lists, dropzone, ActivityMap, MiniMap)
+│  ├─ hooks/          # Shared UI hooks (memoized analysis results)
+│  └─ map-helpers.ts  # Shared Leaflet helpers used by ActivityMap and MiniMap
 ├─ utils/             # Cross-cutting helpers (constants, analytics, GPS/time math, CSV export, Leaflet guard)
 ├─ types/             # Shared TypeScript definitions consumed across modules
 ├─ assets/            # Static assets (icons, example FIT data, images)
@@ -77,7 +77,7 @@ npm run test:coverage  # generate coverage reports in coverage/
 npm run test:ui        # open the Vitest UI (requires @vitest/ui)
 ```
 
-Tests are colocated with the code they cover (`src/**/*.test.ts`). Add coverage for new analysis branches and verify changes locally before opening a PR. See [TESTING.md](TESTING.md) for more detail.
+Tests are colocated with the code they cover (`src/**/*.test.{ts,tsx}`). Add coverage for new analysis branches and verify changes locally before opening a PR. See [TESTING.md](TESTING.md) for more detail.
 
 ## Deployment
 

@@ -120,8 +120,9 @@ describe('App', () => {
     root = createRoot(container);
     scrollToSpy = vi.fn();
     alertSpy = vi.fn();
-    Object.defineProperty(window, 'scrollTo', { value: scrollToSpy, configurable: true, writable: true });
-    Object.defineProperty(window, 'alert', { value: alertSpy, configurable: true, writable: true });
+    vi.stubGlobal('scrollTo', scrollToSpy);
+    vi.stubGlobal('alert', alertSpy);
+    mockedDecodeFitFile.mockReset();
     vi.clearAllMocks();
   });
 
@@ -221,7 +222,6 @@ describe('App', () => {
     expect(within(container).getByRole('alert')).toHaveTextContent('Failed to load example file: 500');
     expect(within(container).getByText(/find your/i)).toBeInTheDocument();
     expect(consoleErrorSpy).toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 
   it('loads the example FIT file through the shared loading flow', async () => {
@@ -246,7 +246,6 @@ describe('App', () => {
     expect(mockedTrackFitFileParsed).toHaveBeenCalledTimes(1);
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     expect(within(container).getByText('GreatBritishEscapades2025.fit')).toBeInTheDocument();
-    vi.unstubAllGlobals();
   });
 
   it('shows inline error in analysis view for non-.fit files and clears error when clicking logo to return home', async () => {
@@ -464,5 +463,104 @@ describe('App', () => {
     expect(gpsActivityMap.off).toHaveBeenCalledTimes(1);
     expect(gpsActivityMap.remove).toHaveBeenCalledTimes(1);
     expect(container.querySelector('#activity-map')?.textContent).toMatch(/no gps data/i);
+  });
+
+  it('ignores a stale in-flight file load resolution if the user resets to hero before it completes', async () => {
+    mockedDecodeFitFile.mockResolvedValueOnce(createSampleFitData());
+
+    act(() => {
+      root.render(<App />);
+    });
+
+    const heroFileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      selectFileOnInput(heroFileInput, new File([new Uint8Array([1])], 'first.fit'));
+    });
+
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
+    expect(mockedTrackFitFileParsed).toHaveBeenCalledTimes(1);
+
+    let resolveSecond!: (data: FitData) => void;
+    mockedDecodeFitFile.mockImplementationOnce(
+      () =>
+        new Promise<FitData>(resolve => {
+          resolveSecond = resolve;
+        })
+    );
+
+    act(() => {
+      fireEvent.click(within(container).getByRole('button', { name: /analyse another fit file/i }));
+    });
+
+    const sidebarFileInput = container.querySelector('#fit-file') as HTMLInputElement;
+    act(() => {
+      selectFileOnInput(sidebarFileInput, new File([new Uint8Array([2])], 'second.fit'));
+    });
+
+    expect(within(container).getByText('Analysing your FIT file...')).toBeInTheDocument();
+
+    // User clicks logo to return to hero while second.fit is still decoding
+    act(() => {
+      fireEvent.click(within(container).getByRole('button', { name: /fafftime/i }));
+    });
+
+    expect(within(container).getByText(/find your/i)).toBeInTheDocument();
+    expect(within(container).getByRole('button', { name: /view example analysis/i })).toBeEnabled();
+
+    // Stale decode resolves after reset
+    await act(async () => {
+      resolveSecond(createSampleFitData());
+    });
+
+    expect(within(container).getByText(/find your/i)).toBeInTheDocument();
+    expect(within(container).queryByText('Activity Summary')).not.toBeInTheDocument();
+    expect(within(container).queryByText('second.fit')).not.toBeInTheDocument();
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
+    expect(mockedTrackFitFileParsed).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a stale in-flight file load rejection if the user resets to hero before it fails', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockedDecodeFitFile.mockResolvedValueOnce(createSampleFitData());
+
+    act(() => {
+      root.render(<App />);
+    });
+
+    const heroFileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      selectFileOnInput(heroFileInput, new File([new Uint8Array([1])], 'first.fit'));
+    });
+
+    let rejectSecond!: (error: Error) => void;
+    mockedDecodeFitFile.mockImplementationOnce(
+      () =>
+        new Promise<FitData>((_resolve, reject) => {
+          rejectSecond = reject;
+        })
+    );
+
+    act(() => {
+      fireEvent.click(within(container).getByRole('button', { name: /analyse another fit file/i }));
+    });
+
+    const sidebarFileInput = container.querySelector('#fit-file') as HTMLInputElement;
+    act(() => {
+      selectFileOnInput(sidebarFileInput, new File([new Uint8Array([2])], 'corrupt.fit'));
+    });
+
+    act(() => {
+      fireEvent.click(within(container).getByRole('button', { name: /fafftime/i }));
+    });
+
+    expect(within(container).getByText(/find your/i)).toBeInTheDocument();
+
+    await act(async () => {
+      rejectSecond(new Error('Corrupt FIT file'));
+    });
+
+    expect(within(container).getByText(/find your/i)).toBeInTheDocument();
+    expect(within(container).queryByRole('alert')).not.toBeInTheDocument();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 });

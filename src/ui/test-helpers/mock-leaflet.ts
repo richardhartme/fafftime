@@ -80,18 +80,6 @@ export interface MockLeafletRig {
   arrowHeadCalls: Record<string, unknown>[];
 }
 
-function attachToTarget(layer: MockLayer, target: unknown): void {
-  layer.addedTo = target;
-  if (
-    target &&
-    typeof target === 'object' &&
-    'layers' in target &&
-    Array.isArray((target as { layers: unknown[] }).layers)
-  ) {
-    (target as { layers: MockLayer[] }).layers.push(layer);
-  }
-}
-
 export function createMockLeaflet(options: { includeDecorator?: boolean } = {}): MockLeafletRig {
   const { includeDecorator = true } = options;
 
@@ -291,4 +279,16 @@ export function createMockLeaflet(options: { includeDecorator?: boolean } = {}):
     decorators,
     arrowHeadCalls,
   };
+}
+
+function attachToTarget(layer: MockLayer, target: unknown): void {
+  layer.addedTo = target;
+  if (
+    target &&
+    typeof target === 'object' &&
+    'layers' in target &&
+    Array.isArray((target as { layers: unknown[] }).layers)
+  ) {
+    (target as { layers: MockLayer[] }).layers.push(layer);
+  }
 }

@@ -159,7 +159,7 @@ export function PeriodCard({ period, index, activityRoute }: PeriodCardProps): R
         mapBorderClassName={variant.miniMapBorderClassName}
         toolbarContent={
           links ? (
-            <nav className="flex items-center gap-4 text-sm">
+            <nav aria-label={`${title} map links`} className="flex items-center gap-4 text-sm">
               <a
                 href={links.googleMaps}
                 target="_blank"

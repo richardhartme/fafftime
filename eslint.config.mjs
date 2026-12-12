@@ -12,10 +12,6 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.browser, ...globals.node },
     },
-    rules: {
-      // Existing code uses this; surfaced as warning until cleaned up.
-      'react-hooks/set-state-in-effect': 'warn',
-    },
   },
   {
     // Ambient declarations for third-party libraries
