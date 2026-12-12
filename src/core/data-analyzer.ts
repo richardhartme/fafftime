@@ -251,8 +251,19 @@ function findSpeedBasedSlowPeriods(
     }
   };
 
+  let previousSample: DistanceTimestampSample | null = null;
+
   for (const record of records) {
-    const speed = record.enhancedSpeed || record.speed || 0;
+    const sample = extractDistanceTimestampSample(record);
+    const speed = resolveRecordSpeed(record, sample, previousSample);
+
+    if (sample !== null && (previousSample === null || sample.timestampMs > previousSample.timestampMs)) {
+      previousSample = sample;
+    }
+
+    if (speed === null) {
+      continue;
+    }
 
     if (speed >= SPEED_THRESHOLD) {
       flush();
@@ -268,6 +279,56 @@ function findSpeedBasedSlowPeriods(
   flush();
 
   return slowPeriods;
+}
+
+interface DistanceTimestampSample {
+  timestampMs: number;
+  distance: number;
+}
+
+/**
+ * Resolves a record's speed in m/s: prefers finite `enhancedSpeed`, then finite `speed`,
+ * then derives `deltaDistance / deltaTimeSeconds` relative to the previous valid sample.
+ * Returns `null` when no valid speed can be determined so the caller skips the record.
+ */
+function resolveRecordSpeed(
+  record: FitRecord,
+  currentSample: DistanceTimestampSample | null,
+  previousSample: DistanceTimestampSample | null
+): number | null {
+  if (isFiniteNumber(record.enhancedSpeed)) {
+    return record.enhancedSpeed;
+  }
+
+  if (isFiniteNumber(record.speed)) {
+    return record.speed;
+  }
+
+  if (currentSample === null || previousSample === null) {
+    return null;
+  }
+
+  const deltaTimeMs = currentSample.timestampMs - previousSample.timestampMs;
+  const deltaDistance = currentSample.distance - previousSample.distance;
+
+  if (deltaTimeMs <= 0 || deltaDistance < 0) {
+    return null;
+  }
+
+  const derivedSpeed = deltaDistance / (deltaTimeMs / 1000);
+  return isFiniteNumber(derivedSpeed) ? derivedSpeed : null;
+}
+
+function extractDistanceTimestampSample(record: FitRecord): DistanceTimestampSample | null {
+  const timestampMs = record.timestamp?.getTime();
+  if (!isFiniteNumber(timestampMs) || !isFiniteNumber(record.distance)) {
+    return null;
+  }
+  return { timestampMs, distance: record.distance };
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 /**

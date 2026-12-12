@@ -190,8 +190,11 @@ describe('data-analyzer helpers', () => {
     it('handles records with missing speed data', () => {
       const records: FitRecord[] = [
         createRecord(0, 2.0, { distance: 0 }),
+        // Record with no speed data: 100m / 60s = 1.67 m/s (fast)
         { timestamp: new Date(baseTime.getTime() + 60_000), distance: 100 },
+        // 20m / 120s = 0.17 m/s (slow)
         { timestamp: new Date(baseTime.getTime() + 180_000), distance: 120 },
+        // 20m / 120s = 0.17 m/s (slow)
         { timestamp: new Date(baseTime.getTime() + 300_000), distance: 140 },
         createRecord(360_000, 2.0, { distance: 200 }),
       ];
@@ -199,7 +202,7 @@ describe('data-analyzer helpers', () => {
       const result = findSlowPeriodsWithRanges(records, ['2to5']);
 
       expect(result).toHaveLength(1);
-      expect(result[0].recordCount).toBe(3);
+      expect(result[0].recordCount).toBe(2);
     });
 
     it('includes GPS coordinates when available', () => {
@@ -213,6 +216,247 @@ describe('data-analyzer helpers', () => {
 
       expect(result).toHaveLength(1);
       expect(result[0].gpsPoints.length).toBeGreaterThan(0);
+    });
+
+    it('treats enhancedSpeed of 0 as stopped instead of falling through to nonzero speed', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), enhancedSpeed: 5.0, speed: 5.0, distance: 0 },
+        { timestamp: new Date(baseTime.getTime() + 60_000), enhancedSpeed: 0, speed: 5.0, distance: 100 },
+        { timestamp: new Date(baseTime.getTime() + 120_000), enhancedSpeed: 0, speed: 5.0, distance: 100 },
+        { timestamp: new Date(baseTime.getTime() + 180_000), enhancedSpeed: 0, speed: 5.0, distance: 100 },
+        { timestamp: new Date(baseTime.getTime() + 240_000), enhancedSpeed: 5.0, speed: 5.0, distance: 400 },
+      ];
+
+      const periods = speedBasedPeriods(records, ['2to5'], 120_000);
+
+      expect(periods).toHaveLength(1);
+      expect(periods[0].recordCount).toBe(3);
+      expect(periods[0].startTime).toEqual(new Date(baseTime.getTime() + 60_000));
+      expect(periods[0].endTime).toEqual(new Date(baseTime.getTime() + 180_000));
+    });
+
+    it('falls back to finite speed when enhancedSpeed is non-finite', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), enhancedSpeed: Number.NaN, speed: 3.0, distance: 0 },
+        { timestamp: new Date(baseTime.getTime() + 60_000), enhancedSpeed: Number.POSITIVE_INFINITY, speed: 0.2, distance: 10 },
+        { timestamp: new Date(baseTime.getTime() + 120_000), enhancedSpeed: Number.NaN, speed: 0.2, distance: 20 },
+        { timestamp: new Date(baseTime.getTime() + 180_000), enhancedSpeed: Number.NEGATIVE_INFINITY, speed: 0.2, distance: 30 },
+        { timestamp: new Date(baseTime.getTime() + 240_000), enhancedSpeed: Number.NaN, speed: 3.0, distance: 210 },
+      ];
+
+      const periods = speedBasedPeriods(records, ['2to5'], 120_000);
+
+      expect(periods).toHaveLength(1);
+      expect(periods[0].recordCount).toBe(3);
+    });
+
+    it('derives speed from distance and time deltas when speed fields are missing', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), distance: 0 },
+        // Fast: 300m / 60s = 5.0 m/s
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 300 },
+        // At threshold: 45m / 60s = 0.75 m/s (fast, not slow)
+        { timestamp: new Date(baseTime.getTime() + 120_000), distance: 345 },
+        // Slow: 10m / 60s = 0.167 m/s
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 355 },
+        // Stopped: 0m / 60s = 0 m/s
+        { timestamp: new Date(baseTime.getTime() + 240_000), distance: 355 },
+        // Slow: 20m / 60s = 0.333 m/s
+        { timestamp: new Date(baseTime.getTime() + 300_000), distance: 375 },
+        // Fast: 300m / 60s = 5.0 m/s
+        { timestamp: new Date(baseTime.getTime() + 360_000), distance: 675 },
+      ];
+
+      const periods = speedBasedPeriods(records, ['2to5'], 120_000);
+
+      expect(periods).toHaveLength(1);
+      expect(periods[0].recordCount).toBe(3);
+      expect(periods[0].startTime).toEqual(new Date(baseTime.getTime() + 180_000));
+      expect(periods[0].endTime).toEqual(new Date(baseTime.getTime() + 300_000));
+    });
+
+    it('does not count an entire fast ride without speed fields as stopped', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), distance: 0 },
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 300 },
+        { timestamp: new Date(baseTime.getTime() + 120_000), distance: 600 },
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 900 },
+        { timestamp: new Date(baseTime.getTime() + 240_000), distance: 1200 },
+      ];
+
+      const periods = speedBasedPeriods(records, ['2to5', '5to10'], 120_000);
+
+      expect(periods).toHaveLength(0);
+    });
+
+    it('skips the first record when speed is missing, using it only as a baseline for the next record', () => {
+      const records: FitRecord[] = [
+        // First record has no speed -> skipped (not counted as slow)
+        { timestamp: new Date(baseTime.getTime()), distance: 0 },
+        // 10m / 60s = 0.167 m/s (slow, starts sequence at t+60s)
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 10 },
+        // 10m / 60s = 0.167 m/s (slow, t+120s -> total slow span is 60s < 2 min)
+        { timestamp: new Date(baseTime.getTime() + 120_000), distance: 20 },
+        // Fast: 300m / 60s = 5.0 m/s
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 320 },
+      ];
+
+      // If record 0 had been counted as stopped, 0..120s would form a 2-minute period.
+      expect(speedBasedPeriods(records, ['2to5'], 120_000)).toHaveLength(0);
+    });
+
+    it('falls back to distance/time delta when both enhancedSpeed and speed are non-finite', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), enhancedSpeed: Number.NaN, speed: Number.POSITIVE_INFINITY, distance: 0 },
+        { timestamp: new Date(baseTime.getTime() + 60_000), enhancedSpeed: Number.NaN, speed: Number.NEGATIVE_INFINITY, distance: 300 },
+        { timestamp: new Date(baseTime.getTime() + 120_000), enhancedSpeed: Number.NaN, speed: Number.NaN, distance: 310 },
+        { timestamp: new Date(baseTime.getTime() + 180_000), enhancedSpeed: Number.NaN, speed: Number.NaN, distance: 320 },
+        { timestamp: new Date(baseTime.getTime() + 240_000), enhancedSpeed: Number.NaN, speed: Number.NaN, distance: 330 },
+        { timestamp: new Date(baseTime.getTime() + 300_000), enhancedSpeed: Number.NaN, speed: Number.NaN, distance: 630 },
+      ];
+
+      const periods = speedBasedPeriods(records, ['2to5'], 120_000);
+
+      expect(periods).toHaveLength(1);
+      expect(periods[0].recordCount).toBe(3);
+      expect(periods[0].startTime).toEqual(new Date(baseTime.getTime() + 120_000));
+      expect(periods[0].endTime).toEqual(new Date(baseTime.getTime() + 240_000));
+    });
+
+    it('skips records with neither speed nor distance/timestamp rather than counting them as stopped', () => {
+      const noSpeedOrDistance: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()) },
+        { timestamp: new Date(baseTime.getTime() + 60_000) },
+        { timestamp: new Date(baseTime.getTime() + 120_000) },
+        { timestamp: new Date(baseTime.getTime() + 180_000) },
+      ];
+
+      expect(speedBasedPeriods(noSpeedOrDistance, ['2to5'], 120_000)).toHaveLength(0);
+
+      const withMidStreamInvalidRecords: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), distance: 0 },
+        // Missing distance -> skipped without overwriting baseline
+        { timestamp: new Date(baseTime.getTime() + 30_000) },
+        // Missing timestamp -> skipped without overwriting baseline
+        { distance: 5 },
+        // Invalid Date -> skipped without overwriting baseline
+        { timestamp: new Date('invalid'), distance: 8 },
+        // Non-finite distance -> skipped without overwriting baseline
+        { timestamp: new Date(baseTime.getTime() + 45_000), distance: Number.NaN },
+        // Derived against record 0 (0m -> 10m in 60s = 0.167 m/s, slow)
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 10 },
+        // Missing distance in middle of slow sequence -> skipped (not added to slow recordCount)
+        { timestamp: new Date(baseTime.getTime() + 120_000) },
+        // Derived against t+60s (10m -> 20m in 120s = 0.083 m/s, slow)
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 20 },
+        // Fast: 300m / 60s = 5.0 m/s
+        { timestamp: new Date(baseTime.getTime() + 240_000), distance: 320 },
+      ];
+
+      const periods = speedBasedPeriods(withMidStreamInvalidRecords, ['2to5'], 120_000);
+
+      expect(periods).toHaveLength(1);
+      expect(periods[0].recordCount).toBe(2);
+      expect(periods[0].startTime).toEqual(new Date(baseTime.getTime() + 60_000));
+      expect(periods[0].endTime).toEqual(new Date(baseTime.getTime() + 180_000));
+    });
+
+    it('skips missing-speed records with non-positive time deltas (duplicate or out-of-order timestamps)', () => {
+      const duplicateAndBackwards: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), distance: 0 },
+        // Fast: 300m / 60s = 5.0 m/s
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 300 },
+        // Duplicate timestamp (dt = 0) -> skipped, must NOT become slow (NaN)
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 300 },
+        // Out-of-order earlier timestamp (dt = -30s) -> skipped, must NOT regress baseline
+        { timestamp: new Date(baseTime.getTime() + 30_000), distance: 150 },
+        // Fast relative to t+60s (600m - 300m = 300m in 60s = 5.0 m/s)
+        { timestamp: new Date(baseTime.getTime() + 120_000), distance: 600 },
+        // Duplicate timestamp during a slow period -> skipped (not counted in recordCount)
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 610 },
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 610 },
+        { timestamp: new Date(baseTime.getTime() + 240_000), distance: 620 },
+        { timestamp: new Date(baseTime.getTime() + 300_000), distance: 630 },
+      ];
+
+      const periods = speedBasedPeriods(duplicateAndBackwards, ['2to5'], 120_000);
+
+      expect(periods).toHaveLength(1);
+      expect(periods[0].recordCount).toBe(3);
+      expect(periods[0].startTime).toEqual(new Date(baseTime.getTime() + 180_000));
+      expect(periods[0].endTime).toEqual(new Date(baseTime.getTime() + 300_000));
+    });
+
+    it('skips missing-speed records with negative distance deltas and recovers after a distance reset', () => {
+      const decreasingDistances: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), distance: 500 },
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 400 },
+        { timestamp: new Date(baseTime.getTime() + 120_000), distance: 300 },
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 200 },
+      ];
+
+      expect(speedBasedPeriods(decreasingDistances, ['2to5'], 120_000)).toHaveLength(0);
+
+      const recordsWithDistanceReset: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), distance: 500 },
+        // Fast: 800 - 500 = 300m / 60s = 5.0 m/s
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 800 },
+        // Negative distance delta (distance reset to 0) -> skipped, must NOT be treated as slow
+        { timestamp: new Date(baseTime.getTime() + 120_000), distance: 0 },
+        // Recovers from reset baseline: 300m / 60s = 5.0 m/s (fast)
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 300 },
+        // Slow sequence after reset: 10m / 60s each, with one negative glitch mid-sequence
+        { timestamp: new Date(baseTime.getTime() + 240_000), distance: 310 },
+        { timestamp: new Date(baseTime.getTime() + 270_000), distance: 305 },
+        { timestamp: new Date(baseTime.getTime() + 300_000), distance: 320 },
+        { timestamp: new Date(baseTime.getTime() + 360_000), distance: 330 },
+      ];
+
+      const periods = speedBasedPeriods(recordsWithDistanceReset, ['2to5'], 120_000);
+
+      expect(periods).toHaveLength(1);
+      expect(periods[0].recordCount).toBe(3);
+      expect(periods[0].startTime).toEqual(new Date(baseTime.getTime() + 240_000));
+      expect(periods[0].endTime).toEqual(new Date(baseTime.getTime() + 360_000));
+    });
+
+    it('splits missing-speed slow periods across a timestamp gap exceeding gapThreshold', () => {
+      const records: FitRecord[] = [
+        // Baseline
+        { timestamp: new Date(baseTime.getTime()), distance: 0 },
+        // First 2-minute slow period: t+60s .. t+180s
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 10 },
+        { timestamp: new Date(baseTime.getTime() + 120_000), distance: 20 },
+        { timestamp: new Date(baseTime.getTime() + 180_000), distance: 30 },
+        // 5-minute recording gap (> 2-minute gapThreshold)
+        // Second 2-minute slow period: t+480s .. t+600s
+        { timestamp: new Date(baseTime.getTime() + 480_000), distance: 40 },
+        { timestamp: new Date(baseTime.getTime() + 540_000), distance: 50 },
+        { timestamp: new Date(baseTime.getTime() + 600_000), distance: 60 },
+      ];
+
+      const periods = speedBasedPeriods(records, ['2to5'], 120_000);
+
+      expect(periods).toHaveLength(2);
+      expect(periods[0].startTime).toEqual(new Date(baseTime.getTime() + 60_000));
+      expect(periods[0].endTime).toEqual(new Date(baseTime.getTime() + 180_000));
+      expect(periods[0].recordCount).toBe(3);
+      expect(periods[1].startTime).toEqual(new Date(baseTime.getTime() + 480_000));
+      expect(periods[1].endTime).toEqual(new Date(baseTime.getTime() + 600_000));
+      expect(periods[1].recordCount).toBe(3);
+    });
+
+    it('does not fabricate a slow period across a recording gap during a fast ride without speed fields', () => {
+      const records: FitRecord[] = [
+        { timestamp: new Date(baseTime.getTime()), distance: 0 },
+        { timestamp: new Date(baseTime.getTime() + 60_000), distance: 300 },
+        // 10-minute recording gap with unchanged distance
+        { timestamp: new Date(baseTime.getTime() + 660_000), distance: 300 },
+        { timestamp: new Date(baseTime.getTime() + 720_000), distance: 600 },
+      ];
+
+      expect(speedBasedPeriods(records, ['2to5', '5to10', '10to30'], 120_000)).toHaveLength(0);
+      expect(gapPeriods(records, ['10to30'], 120_000)).toHaveLength(1);
     });
   });
 
