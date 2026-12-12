@@ -14,7 +14,12 @@ export function SlowPeriodList({ analysisResult }: SlowPeriodListProps): ReactEl
   return (
     <div>
       {analysisResult.slowPeriods.map((period, index) => (
-        <PeriodCard key={`miniMap${index}`} period={period} index={index} />
+        <PeriodCard
+          key={`${period.isGap ? 'gap' : 'faff'}-${period.startTime.getTime()}-${period.endTime.getTime()}-${index}`}
+          period={period}
+          index={index}
+          activityRoute={analysisResult.activityRoute}
+        />
       ))}
     </div>
   );

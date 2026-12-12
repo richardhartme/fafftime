@@ -51,7 +51,6 @@ describe('buildPeriodCardData', () => {
     expect(data.variantKey).toBe('faff');
     expect(data.variant).toBe(PERIOD_VARIANTS.faff);
     expect(data.periodNumber).toBe(1);
-    expect(data.miniMapId).toBe('miniMap0');
     expect(data.titleId).toBe('faff-period-1-title');
     expect(data.checkboxId).toBe('show-route-1');
     expect(data.title).toBe('Faff Period 1');
@@ -82,7 +81,6 @@ describe('buildPeriodCardData', () => {
     expect(data.variantKey).toBe('gap');
     expect(data.variant).toBe(PERIOD_VARIANTS.gap);
     expect(data.periodNumber).toBe(2);
-    expect(data.miniMapId).toBe('miniMap1');
     expect(data.titleId).toBe('recording-gap-2-title');
     expect(data.checkboxId).toBe('show-route-gap-2');
     expect(data.title).toBe('Recording Gap 2');
@@ -117,14 +115,25 @@ describe('buildPeriodCardData', () => {
 });
 
 describe('PeriodCard', () => {
-  it('renders faff card with expected map-manager hooks, links, and FontAwesome icons', () => {
-    const html = renderToStaticMarkup(<PeriodCard period={createFaffPeriod()} index={0} />);
+  it('renders faff card with MiniMap, React full-route toggle, links, and FontAwesome icons', () => {
+    const html = renderToStaticMarkup(
+      <PeriodCard
+        period={createFaffPeriod()}
+        index={0}
+        activityRoute={[
+          [51.5074, -0.1278],
+          [51.51, -0.13],
+        ]}
+      />
+    );
 
-    expect(html).toContain('id="miniMap0"');
-    expect(html).toContain('data-role="full-route-toggle"');
-    expect(html).toContain('data-mini-map-id="miniMap0"');
+    expect(html).not.toContain('data-role="full-route-toggle"');
+    expect(html).not.toContain('data-mini-map-id');
+    expect(html).not.toContain('id="miniMap0"');
+    expect(html).toContain('isolate');
     expect(html).toContain('id="faff-period-1-title"');
     expect(html).toContain('id="show-route-1"');
+    expect(html).toContain('Show activity route on map');
     expect(html).toContain('Faff Period 1');
     expect(html).toContain('12.34 km');
     expect(html).toContain('border-amber-200');
@@ -139,11 +148,12 @@ describe('PeriodCard', () => {
   it('renders gap card with slate styling, pause icon, merged badge, and no-GPS fallback', () => {
     const gap = createGapPeriod({ mergedCount: 2, gapDurationSeconds: 600 });
     gap.gapData = { ...gap.gapData!, startGpsPoint: null };
-    const html = renderToStaticMarkup(<PeriodCard period={gap} index={3} />);
+    const html = renderToStaticMarkup(<PeriodCard period={gap} index={3} activityRoute={[]} />);
 
-    expect(html).toContain('id="miniMap3"');
-    expect(html).toContain('data-role="full-route-toggle"');
-    expect(html).toContain('data-mini-map-id="miniMap3"');
+    expect(html).not.toContain('data-role="full-route-toggle"');
+    expect(html).not.toContain('data-mini-map-id');
+    expect(html).not.toContain('id="miniMap3"');
+    expect(html).toContain('isolate');
     expect(html).toContain('id="recording-gap-4-title"');
     expect(html).toContain('id="show-route-gap-4"');
     expect(html).toContain('Recording Gap 4');
@@ -196,7 +206,7 @@ describe('SlowPeriodList', () => {
 
     expect(html).toContain('Faff Period 1');
     expect(html).toContain('Recording Gap 2');
-    expect(html).toContain('id="miniMap0"');
-    expect(html).toContain('id="miniMap1"');
+    expect(html).toContain('id="show-route-1"');
+    expect(html).toContain('id="show-route-gap-2"');
   });
 });

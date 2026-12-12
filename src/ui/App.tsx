@@ -11,7 +11,6 @@ import {
 import { decodeFitFile } from '../core/fit-parser';
 import { trackExampleFileLoaded, trackFitFileParsed } from '../utils/analytics';
 import { useAnalysisResult } from './hooks/useAnalysisResult';
-import { useMapManager } from './hooks/useMapManager';
 import { AnalysisControls, RangeOption } from './components/AnalysisControls';
 import { ActivitySummary } from './components/ActivitySummary';
 import { SlowPeriodList } from './components/SlowPeriodList';
@@ -53,8 +52,6 @@ export default function App(): ReactElement {
     gapThreshold,
     mergeDistanceMeters,
   });
-
-  useMapManager(analysisResult, showOverlays);
 
   const loadFile = useCallback(
     async (fileOrLoader: File | (() => Promise<File>), options?: LoadFileOptions) => {
@@ -199,7 +196,11 @@ export default function App(): ReactElement {
 
                       <SlowPeriodSummary analysisResult={analysisResult} />
 
-                      <ActivityMapSection />
+                      <ActivityMapSection
+                        activityRoute={analysisResult.activityRoute}
+                        slowPeriods={analysisResult.slowPeriods}
+                        showOverlays={showOverlays}
+                      />
 
                       <SlowPeriodList analysisResult={analysisResult} />
                     </>
