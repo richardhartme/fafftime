@@ -15,11 +15,11 @@ export function AnalysisHeader({ onReset }: AnalysisHeaderProps): ReactElement {
           <button
             type="button"
             onClick={onReset}
-            className="flex items-center gap-3 transition-opacity hover:opacity-70"
+            className="flex items-center gap-3 rounded-lg transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2"
           >
             <img
               src={logoImage}
-              alt="FaffTime logo"
+              alt=""
               className="w-auto h-9"
             />
             <span className="text-lg font-semibold text-slate-900">FaffTime</span>

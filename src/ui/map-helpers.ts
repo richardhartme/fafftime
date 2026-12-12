@@ -4,7 +4,6 @@ import type {
   Map as LeafletMap,
   Marker,
   Polyline as LeafletPolyline,
-  PolylineOptions,
 } from 'leaflet';
 import type { SlowPeriod, TimestampGap } from '../types/app-types';
 import type { LeafletNamespace } from '../utils/leaflet';
@@ -75,7 +74,7 @@ export function addDirectionalChevrons(
     return null;
   }
 
-  const polylineOptions = polyline.options as PolylineOptions;
+  const polylineOptions = polyline.options;
   const arrowColor = polylineOptions.color ?? '#3388ff';
   const arrowWeight = polylineOptions.weight ?? 3;
   const arrowOpacity = polylineOptions.opacity ?? 0.9;

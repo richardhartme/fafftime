@@ -57,6 +57,7 @@ export default defineConfig({
         'coverage/',
         '**/*.test.*',
         '**/*.spec.*',
+        'src/ui/test-helpers/**',
       ],
     },
   },

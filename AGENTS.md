@@ -39,7 +39,7 @@ This file contains project-specific information for Claude Code to help with dev
 - `src/assets/` - Static assets (data, icons, images)
 - `src/site.webmanifest` - Web app manifest (copied to `dist/` by vite-plugin-static-copy)
 - Uses Vite for bundling and dev server (and Vitest configuration in `vite.config.ts`)
-- Vitest for testing (tests are colocated as `src/**/*.test.ts`)
+- Vitest for testing (tests are colocated as `src/**/*.test.{ts,tsx}`)
 - TypeScript for type safety
 
 ## Key Technologies

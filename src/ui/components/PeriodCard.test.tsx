@@ -172,7 +172,10 @@ describe('PeriodCard', () => {
     expect(toggle).not.toHaveAttribute('data-role');
     expect(toggle).not.toHaveAttribute('data-mini-map-id');
 
-    const mapsLink = within(container).getByRole('link', { name: /google maps/i });
+    const mapNav = within(container).getByRole('navigation', { name: 'Faff Period 1 map links' });
+    expect(mapNav).toBeInTheDocument();
+
+    const mapsLink = within(mapNav).getByRole('link', { name: /google maps/i });
     expect(mapsLink).toHaveAttribute('href', 'https://www.google.com/maps?q=51.5074,-0.1278');
     expect(mapsLink).toHaveAttribute('target', '_blank');
     expect(mapsLink).toHaveAttribute('rel', 'noopener noreferrer');
@@ -240,7 +243,10 @@ describe('PeriodCard', () => {
     expect(container).toHaveTextContent('20.50 km → 21.25 km');
     expect(container.querySelector('.fa-pause')).toBeInTheDocument();
 
-    const mapsLink = within(container).getByRole('link', { name: /google maps/i });
+    const mapNav = within(container).getByRole('navigation', { name: 'Recording Gap 2 map links' });
+    expect(mapNav).toBeInTheDocument();
+
+    const mapsLink = within(mapNav).getByRole('link', { name: /google maps/i });
     expect(mapsLink).toHaveAttribute('href', 'https://www.google.com/maps?q=51.6,-0.2');
     expect(within(container).getByRole('link', { name: /street view/i })).toHaveAttribute(
       'href',

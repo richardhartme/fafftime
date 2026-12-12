@@ -1,4 +1,4 @@
-import { type ReactElement, useCallback, useState } from 'react';
+import { type ReactElement, useCallback, useRef, useState } from 'react';
 import { ParsedFileState, TimeRange } from '../types/app-types';
 import {
   DEFAULT_GAP_THRESHOLD_MS,
@@ -45,6 +45,7 @@ export default function App(): ReactElement {
   const [showOverlays, setShowOverlays] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const loadRequestIdRef = useRef(0);
 
   const { analysisResult, analysisError } = useAnalysisResult({
     parsedFile,
@@ -55,15 +56,25 @@ export default function App(): ReactElement {
 
   const loadFile = useCallback(
     async (fileOrLoader: File | (() => Promise<File>), options?: LoadFileOptions) => {
+      const requestId = ++loadRequestIdRef.current;
       try {
         setIsLoading(true);
         setFileError(null);
         const file = typeof fileOrLoader === 'function' ? await fileOrLoader() : fileOrLoader;
+        if (loadRequestIdRef.current !== requestId) {
+          return;
+        }
         const fitData = await decodeFitFile(file);
+        if (loadRequestIdRef.current !== requestId) {
+          return;
+        }
         setParsedFile({ fitData, fileName: file.name });
         window.scrollTo({ top: 0, behavior: 'smooth' });
         trackFitFileParsed();
       } catch (error) {
+        if (loadRequestIdRef.current !== requestId) {
+          return;
+        }
         console.error(options?.logMessage ?? 'Error parsing FIT file', error);
         setFileError(
           error instanceof Error
@@ -71,7 +82,9 @@ export default function App(): ReactElement {
             : (options?.fallbackErrorMessage ?? 'Unknown error parsing FIT file')
         );
       } finally {
-        setIsLoading(false);
+        if (loadRequestIdRef.current === requestId) {
+          setIsLoading(false);
+        }
       }
     },
     []
@@ -109,6 +122,8 @@ export default function App(): ReactElement {
   }, [loadFile]);
 
   const handleReset = useCallback(() => {
+    loadRequestIdRef.current += 1;
+    setIsLoading(false);
     setParsedFile(null);
     setFileError(null);
   }, []);
