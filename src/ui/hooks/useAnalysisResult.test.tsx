@@ -108,4 +108,59 @@ describe('useAnalysisResult', () => {
     });
     expect(consoleErrorSpy).toHaveBeenCalled();
   });
+
+  it('keeps the same activityRoute reference when analysis controls change for the same parsedFile', () => {
+    const renders: ReturnType<typeof useAnalysisResult>[] = [];
+    const degToSemicircles = (deg: number) => Math.round((deg * 2 ** 31) / 180);
+    const parsedFile: ParsedFileState = {
+      fileName: 'ride.fit',
+      fitData: {
+        sessionMesgs: [],
+        recordMesgs: [
+          {
+            timestamp: new Date('2025-01-01T10:00:00Z'),
+            speed: 5,
+            positionLat: degToSemicircles(51.5),
+            positionLong: degToSemicircles(-0.1),
+          },
+          {
+            timestamp: new Date('2025-01-01T10:05:00Z'),
+            speed: 0.2,
+            positionLat: degToSemicircles(51.501),
+            positionLong: degToSemicircles(-0.101),
+          },
+        ],
+      },
+    };
+
+    act(() => {
+      root.render(
+        <Harness
+          parsedFile={parsedFile}
+          mergeDistanceMeters={100}
+          gapThreshold={120000}
+          selectedRanges={DEFAULT_SELECTED_RANGES}
+          onRender={r => renders.push(r)}
+        />
+      );
+    });
+
+    const initialRoute = renders[0].analysisResult?.activityRoute;
+    expect(initialRoute).toHaveLength(2);
+
+    act(() => {
+      root.render(
+        <Harness
+          parsedFile={parsedFile}
+          mergeDistanceMeters={250}
+          gapThreshold={300000}
+          selectedRanges={['2to5']}
+          onRender={r => renders.push(r)}
+        />
+      );
+    });
+
+    expect(renders).toHaveLength(2);
+    expect(renders[1].analysisResult?.activityRoute).toBe(initialRoute);
+  });
 });
