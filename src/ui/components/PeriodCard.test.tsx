@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { within } from '@testing-library/dom';
+import '@testing-library/jest-dom/vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SlowPeriod } from '../../types/app-types';
+import { createMockLeaflet } from '../test-helpers/mock-leaflet';
 import { PeriodCard, PERIOD_VARIANTS, buildPeriodCardData } from './PeriodCard';
-import { SlowPeriodList } from './SlowPeriodList';
-import { AnalysisResult } from '../../types/analysis';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const SAMPLE_ROUTE: [number, number][] = [
+  [51.5074, -0.1278],
+  [51.51, -0.13],
+];
 
 function createFaffPeriod(overrides: Partial<SlowPeriod> = {}): SlowPeriod {
   return {
@@ -75,6 +84,12 @@ describe('buildPeriodCardData', () => {
     expect(data.durationNote).toBe('(includes 3m 0s recording gap)');
   });
 
+  it('treats mergedCount of 1 as unmerged', () => {
+    const data = buildPeriodCardData(createFaffPeriod({ mergedCount: 1 }), 0);
+
+    expect(data.mergedCount).toBeNull();
+  });
+
   it('derives gap variant data with start-to-end distance and full no-data note', () => {
     const data = buildPeriodCardData(createGapPeriod(), 1);
 
@@ -115,98 +130,143 @@ describe('buildPeriodCardData', () => {
 });
 
 describe('PeriodCard', () => {
-  it('renders faff card with MiniMap, React full-route toggle, links, and FontAwesome icons', () => {
-    const html = renderToStaticMarkup(
-      <PeriodCard
-        period={createFaffPeriod()}
-        index={0}
-        activityRoute={[
-          [51.5074, -0.1278],
-          [51.51, -0.13],
-        ]}
-      />
-    );
+  let container: HTMLDivElement;
+  let root: Root;
 
-    expect(html).not.toContain('data-role="full-route-toggle"');
-    expect(html).not.toContain('data-mini-map-id');
-    expect(html).not.toContain('id="miniMap0"');
-    expect(html).toContain('isolate');
-    expect(html).toContain('id="faff-period-1-title"');
-    expect(html).toContain('id="show-route-1"');
-    expect(html).toContain('Show activity route on map');
-    expect(html).toContain('Faff Period 1');
-    expect(html).toContain('12.34 km');
-    expect(html).toContain('border-amber-200');
-    expect(html).toContain('fa-clock');
-    expect(html).toContain('fa-location-dot');
-    expect(html).toContain('fa-street-view');
-    expect(html).toContain('Google Maps');
-    expect(html).toContain('Street View');
-    expect(html).not.toContain('<svg');
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
   });
 
-  it('renders gap card with slate styling, pause icon, merged badge, and no-GPS fallback', () => {
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('renders a standard faff card with amber styling, external map links, and enabled MiniMap toggle', () => {
+    act(() => {
+      root.render(<PeriodCard period={createFaffPeriod()} index={0} activityRoute={SAMPLE_ROUTE} />);
+    });
+
+    const section = container.querySelector('section');
+    expect(section).toHaveAttribute('aria-labelledby', 'faff-period-1-title');
+    expect(section).toHaveClass('border-amber-200');
+
+    const heading = within(container).getByRole('heading', { name: 'Faff Period 1' });
+    expect(heading).toHaveAttribute('id', 'faff-period-1-title');
+    expect(container).not.toHaveTextContent('Merged (');
+    expect(container).toHaveTextContent('10m 0s');
+    expect(container).not.toHaveTextContent('recording gap');
+    expect(container).toHaveTextContent('12.34 km');
+
+    const toggle = within(container).getByRole('checkbox', { name: /show activity route on map/i });
+    expect(toggle).toHaveAttribute('id', 'show-route-1');
+    expect(toggle).toBeEnabled();
+    expect(toggle).not.toHaveAttribute('data-role');
+    expect(toggle).not.toHaveAttribute('data-mini-map-id');
+
+    const mapsLink = within(container).getByRole('link', { name: /google maps/i });
+    expect(mapsLink).toHaveAttribute('href', 'https://www.google.com/maps?q=51.5074,-0.1278');
+    expect(mapsLink).toHaveAttribute('target', '_blank');
+    expect(mapsLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const streetViewLink = within(container).getByRole('link', { name: /street view/i });
+    expect(streetViewLink).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=51.5074,-0.1278'
+    );
+    expect(streetViewLink).toHaveAttribute('target', '_blank');
+    expect(streetViewLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    expect(container.querySelector('.isolate')).toBeInTheDocument();
+    expect(container.querySelector('.fa-clock')).toBeInTheDocument();
+    expect(container.querySelector('.fa-location-dot')).toBeInTheDocument();
+    expect(container.querySelector('.fa-street-view')).toBeInTheDocument();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('renders merged badge and included recording gap annotation on a merged faff card', () => {
+    act(() => {
+      root.render(
+        <PeriodCard
+          period={createFaffPeriod({ mergedCount: 3, gapDurationSeconds: 180 })}
+          index={2}
+          activityRoute={SAMPLE_ROUTE}
+        />
+      );
+    });
+
+    expect(within(container).getByText('Faff Period 3')).toBeInTheDocument();
+    expect(within(container).getByText('Merged (3)')).toBeInTheDocument();
+    expect(within(container).getByText('(includes 3m 0s recording gap)')).toBeInTheDocument();
+  });
+
+  it('omits map links and disables route toggle when a faff period has no GPS data', () => {
+    act(() => {
+      root.render(
+        <PeriodCard
+          period={createFaffPeriod({ gpsPoints: [] })}
+          index={0}
+          activityRoute={SAMPLE_ROUTE}
+        />
+      );
+    });
+
+    expect(within(container).queryByRole('link', { name: /google maps/i })).not.toBeInTheDocument();
+    expect(within(container).queryByRole('link', { name: /street view/i })).not.toBeInTheDocument();
+    expect(within(container).getByText('No GPS data')).toBeInTheDocument();
+    expect(within(container).getByRole('checkbox', { name: /show activity route on map/i })).toBeDisabled();
+  });
+
+  it('renders a standard recording gap card with slate styling, full no-data note, and GPS links', () => {
+    act(() => {
+      root.render(<PeriodCard period={createGapPeriod()} index={1} activityRoute={SAMPLE_ROUTE} />);
+    });
+
+    const section = container.querySelector('section');
+    expect(section).toHaveAttribute('aria-labelledby', 'recording-gap-2-title');
+    expect(section).toHaveClass('border-slate-200');
+
+    expect(within(container).getByRole('heading', { name: 'Recording Gap 2' })).toBeInTheDocument();
+    expect(container).toHaveTextContent('15m 0s');
+    expect(within(container).getByText('(no data recorded)')).toBeInTheDocument();
+    expect(container).toHaveTextContent('20.50 km → 21.25 km');
+    expect(container.querySelector('.fa-pause')).toBeInTheDocument();
+
+    const mapsLink = within(container).getByRole('link', { name: /google maps/i });
+    expect(mapsLink).toHaveAttribute('href', 'https://www.google.com/maps?q=51.6,-0.2');
+    expect(within(container).getByRole('link', { name: /street view/i })).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=51.6,-0.2'
+    );
+  });
+
+  it('renders merged badge, partial gap duration note, and omits links when gap startGpsPoint is missing', () => {
     const gap = createGapPeriod({ mergedCount: 2, gapDurationSeconds: 600 });
     gap.gapData = { ...gap.gapData!, startGpsPoint: null };
-    const html = renderToStaticMarkup(<PeriodCard period={gap} index={3} activityRoute={[]} />);
 
-    expect(html).not.toContain('data-role="full-route-toggle"');
-    expect(html).not.toContain('data-mini-map-id');
-    expect(html).not.toContain('id="miniMap3"');
-    expect(html).toContain('isolate');
-    expect(html).toContain('id="recording-gap-4-title"');
-    expect(html).toContain('id="show-route-gap-4"');
-    expect(html).toContain('Recording Gap 4');
-    expect(html).toContain('Merged (2)');
-    expect(html).toContain('(10m 0s no data recorded)');
-    expect(html).toContain('20.50 km → 21.25 km');
-    expect(html).toContain('border-slate-200');
-    expect(html).toContain('fa-pause');
-    expect(html).toContain('No GPS data');
-    expect(html).not.toContain('Google Maps');
-    expect(html).not.toContain('<svg');
-  });
-});
+    act(() => {
+      root.render(<PeriodCard period={gap} index={3} activityRoute={[]} />);
+    });
 
-describe('SlowPeriodList', () => {
-  const baseResult: AnalysisResult = {
-    fitData: { recordMesgs: [], sessionMesgs: [] },
-    fileName: 'ride.fit',
-    timestampGaps: [],
-    slowPeriods: [],
-    activityRoute: [],
-    startTime: null,
-    endTime: null,
-    movingTime: null,
-    totalDistance: null,
-    durationSeconds: null,
-    stats: {
-      slowCount: 0,
-      gapCount: 0,
-      totalDurationSeconds: 0,
-      gapDurationSeconds: 0,
-      rangeBreakdown: [],
-    },
-    selectedRangeText: '',
-  };
-
-  it('renders nothing when there are no slow periods', () => {
-    expect(renderToStaticMarkup(<SlowPeriodList analysisResult={baseResult} />)).toBe('');
-  });
-
-  it('renders a PeriodCard for each slow period in order', () => {
-    const html = renderToStaticMarkup(
-      <SlowPeriodList
-        analysisResult={{
-          ...baseResult,
-          slowPeriods: [createFaffPeriod(), createGapPeriod()],
-        }}
-      />
+    const heading = within(container).getByRole('heading', { name: /recording gap 4/i });
+    expect(heading).toHaveAttribute('id', 'recording-gap-4-title');
+    expect(within(container).getByText('Merged (2)')).toBeInTheDocument();
+    expect(within(container).getByText('(10m 0s no data recorded)')).toBeInTheDocument();
+    expect(within(container).getByRole('checkbox', { name: /show activity route on map/i })).toHaveAttribute(
+      'id',
+      'show-route-gap-4'
     );
-
-    expect(html).toContain('Faff Period 1');
-    expect(html).toContain('Recording Gap 2');
-    expect(html).toContain('id="show-route-1"');
-    expect(html).toContain('id="show-route-gap-2"');
+    expect(within(container).getByText('No GPS data')).toBeInTheDocument();
+    expect(within(container).queryByRole('link', { name: /google maps/i })).not.toBeInTheDocument();
+    expect(within(container).queryByRole('link', { name: /street view/i })).not.toBeInTheDocument();
+    expect(container.querySelector('svg')).toBeNull();
   });
 });
