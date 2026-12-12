@@ -1,4 +1,4 @@
-import { ChangeEvent, DragEvent, MouseEvent, useRef, useState } from 'react';
+import { type ChangeEvent, type DragEvent, type MouseEvent, type ReactElement, useRef, useState } from 'react';
 
 interface FileDropzoneProps {
   onFileSelected: (file: File) => Promise<void> | void;
@@ -6,7 +6,7 @@ interface FileDropzoneProps {
   isLoading: boolean;
 }
 
-export function FileDropzone({ onFileSelected, onExampleLoad, isLoading }: FileDropzoneProps): JSX.Element {
+export function FileDropzone({ onFileSelected, onExampleLoad, isLoading }: FileDropzoneProps): ReactElement {
   const [isDragActive, setIsDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 

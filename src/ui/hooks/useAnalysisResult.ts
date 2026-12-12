@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { buildAnalysisResult } from '../../core/analysis';
-import { AnalysisResult, ParsedFileState } from '../../types/analysis';
-import { TimeRange } from '../../types/app-types';
+import { AnalysisResult } from '../../types/analysis';
+import { ParsedFileState, TimeRange } from '../../types/app-types';
 
 interface UseAnalysisResultParams {
   parsedFile: ParsedFileState | null;

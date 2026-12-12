@@ -1,4 +1,4 @@
-import { CSSProperties, ReactElement } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 import { AnalysisResult } from '../../types/analysis';
 import { SPEED_THRESHOLD_TEXT } from '../../utils/constants';
 import { downloadCsv, generateCsvExport } from '../../utils/csv-export';

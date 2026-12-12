@@ -9,7 +9,6 @@ export interface FitRecord {
   distance?: number;
   positionLat?: number;
   positionLong?: number;
-  [key: string]: any;
 }
 
 export interface FitSession {
@@ -17,18 +16,16 @@ export interface FitSession {
   totalTimerTime?: number;
   totalElapsedTime?: number;
   totalDistance?: number;
-  [key: string]: any;
-}
-
-export interface FitActivity {
-  [key: string]: any;
 }
 
 export interface FitData {
   sessionMesgs?: FitSession[];
   recordMesgs?: FitRecord[];
-  activityMesgs?: FitActivity[];
-  [key: string]: any;
+}
+
+export interface ParsedFileState {
+  fitData: FitData;
+  fileName: string;
 }
 
 export interface ActivityTimes {

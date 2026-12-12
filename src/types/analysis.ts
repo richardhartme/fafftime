@@ -35,8 +35,3 @@ export interface AnalysisResult {
   stats: SlowPeriodStats;
   selectedRangeText: string;
 }
-
-export interface ParsedFileState {
-  fitData: FitData;
-  fileName: string;
-}

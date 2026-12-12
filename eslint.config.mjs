@@ -13,8 +13,7 @@ export default tseslint.config(
       globals: { ...globals.browser, ...globals.node },
     },
     rules: {
-      // Existing code uses these; surfaced as warnings until they are cleaned up.
-      '@typescript-eslint/no-explicit-any': 'warn',
+      // Existing code uses this; surfaced as warning until cleaned up.
       'react-hooks/set-state-in-effect': 'warn',
     },
   },

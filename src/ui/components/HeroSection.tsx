@@ -1,4 +1,4 @@
-import { useRef, MouseEvent } from 'react';
+import { type ChangeEvent, type MouseEvent, type ReactElement, useRef } from 'react';
 import logoImage from '../../assets/images/logo.png';
 
 interface HeroSectionProps {
@@ -7,10 +7,10 @@ interface HeroSectionProps {
   isLoading: boolean;
 }
 
-export function HeroSection({ onFileSelected, onExampleLoad, isLoading }: HeroSectionProps): JSX.Element {
+export function HeroSection({ onFileSelected, onExampleLoad, isLoading }: HeroSectionProps): ReactElement {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleFileInputChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileInputChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     await onFileSelected(file);

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type ReactElement, useMemo } from 'react';
 import { AnalysisResult } from '../../types/analysis';
 import { formatDateTime, formatDuration } from '../../utils/time-utils';
 
@@ -6,7 +6,7 @@ interface ActivitySummaryProps {
   analysisResult: AnalysisResult;
 }
 
-export function ActivitySummary({ analysisResult }: ActivitySummaryProps): JSX.Element {
+export function ActivitySummary({ analysisResult }: ActivitySummaryProps): ReactElement {
   const totalDurationSeconds = analysisResult.durationSeconds ?? 0;
   const stoppedDuration = analysisResult.stats.totalDurationSeconds;
   const estimatedMovingTime = Math.max(0, totalDurationSeconds - stoppedDuration);
