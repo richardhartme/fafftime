@@ -253,7 +253,11 @@ export function SlowPeriodList({analysisResult}: SlowPeriodListProps): JSX.Eleme
                       <dt className="font-semibold text-slate-900">Duration:</dt>
                       <dd className="text-slate-700">
                         {durationText}{' '}
-                        <span className="text-slate-500">(no data recorded)</span>
+                        <span className="text-slate-500">
+                          {typeof period.gapDurationSeconds === 'number' && period.gapDurationSeconds < durationSeconds
+                            ? `(${formatDuration(period.gapDurationSeconds)} no data recorded)`
+                            : '(no data recorded)'}
+                        </span>
                       </dd>
                     </div>
 

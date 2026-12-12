@@ -89,6 +89,22 @@ describe('calculateSlowPeriodStatistics', () => {
     expect(stats.totalDurationSeconds).toBe(8 * 60);
     expect(stats.gapDurationSeconds).toBe(180);
   });
+
+  it('uses actual summed gapDurationSeconds for merged recording-gap periods', () => {
+    const mergedGap: SlowPeriod = {
+      ...createPeriod(0, 11),
+      isGap: true,
+      mergedCount: 2,
+      gapDurationSeconds: 6 * 60,
+    };
+
+    const stats = calculateSlowPeriodStatistics([mergedGap], ['10to30']);
+
+    expect(stats.slowCount).toBe(0);
+    expect(stats.gapCount).toBe(1);
+    expect(stats.totalDurationSeconds).toBe(11 * 60);
+    expect(stats.gapDurationSeconds).toBe(6 * 60);
+  });
 });
 
 describe('getSelectedRangeText', () => {

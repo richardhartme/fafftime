@@ -110,9 +110,12 @@ function canMergeIntoCluster(
   candidate: SlowPeriod,
   mergeDistanceMeters: number
 ): boolean {
-  const maxRouteDistance = Math.max(mergeDistanceMeters * 10, MAX_MERGE_ROUTE_DISTANCE_METERS);
+  if (previous.hasDistance === false || candidate.hasDistance === false) {
+    return false;
+  }
+
   const routeDelta = Math.abs(candidate.startDistance - previous.endDistance);
-  if (routeDelta > maxRouteDistance) {
+  if (routeDelta > MAX_MERGE_ROUTE_DISTANCE_METERS) {
     return false;
   }
 
@@ -147,9 +150,17 @@ function combinePeriodGroup(group: SlowPeriod[]): SlowPeriod {
   const last = group[group.length - 1];
   const allGaps = group.every(period => period.isGap);
   const mergedCount = group.reduce((total, period) => total + (period.mergedCount ?? 1), 0);
+  const hasDistance = group.every(period => period.hasDistance !== false);
+  const gapDurationSeconds = group.reduce(
+    (total, period) => total + (period.gapDurationSeconds ?? (period.isGap ? periodDurationSeconds(period) : 0)),
+    0
+  );
 
   if (allGaps) {
-    const gapDuration = last.endTime.getTime() - first.startTime.getTime();
+    const gapDuration = group.reduce(
+      (total, period) => total + (period.gapData?.gapDuration ?? (period.endTime.getTime() - period.startTime.getTime())),
+      0
+    );
     const gapDurationMinutes = Math.round(gapDuration / (1000 * 60));
     const startGpsPoint = group.map(getPeriodStartPoint).find((p): p is [number, number] => p !== null) ?? null;
     const endGpsPoint = [...group].reverse().map(getPeriodEndPoint).find((p): p is [number, number] => p !== null) ?? null;
@@ -164,6 +175,7 @@ function combinePeriodGroup(group: SlowPeriod[]): SlowPeriod {
       endDistance: last.endDistance,
       startGpsPoint,
       endGpsPoint,
+      hasDistance,
     };
 
     return {
@@ -176,15 +188,13 @@ function combinePeriodGroup(group: SlowPeriod[]): SlowPeriod {
       isGap: true,
       gapData: combinedGap,
       mergedCount,
+      gapDurationSeconds,
+      hasDistance,
     };
   }
 
   const recordCount = group.reduce((total, period) => total + period.recordCount, 0);
   const gpsPoints = group.flatMap(period => period.gpsPoints);
-  const gapDurationSeconds = group.reduce(
-    (total, period) => total + (period.gapDurationSeconds ?? (period.isGap ? periodDurationSeconds(period) : 0)),
-    0
-  );
 
   return {
     startTime: first.startTime,
@@ -194,6 +204,7 @@ function combinePeriodGroup(group: SlowPeriod[]): SlowPeriod {
     endDistance: last.endDistance,
     gpsPoints,
     mergedCount,
+    hasDistance,
     ...(gapDurationSeconds > 0 ? { gapDurationSeconds } : {}),
   };
 }
@@ -308,7 +319,8 @@ function convertGapToPeriod(gap: TimestampGap): SlowPeriod {
     endDistance: gap.endDistance,
     gpsPoints: buildGpsPointsFromGap(gap),
     isGap: true, // Flag to distinguish gaps from speed-based slow periods
-    gapData: gap // Preserve original gap data for specialized rendering
+    gapData: gap, // Preserve original gap data for specialized rendering
+    ...(gap.hasDistance !== undefined ? { hasDistance: gap.hasDistance } : {}),
   };
 }
 
@@ -374,6 +386,7 @@ export function findTimestampGaps(records: FitRecord[], threshold?: number | nul
         endDistance: currentRecord.distance ?? 0,     // Distance when recording resumed
         startGpsPoint,
         endGpsPoint,
+        hasDistance: typeof previousRecord.distance === 'number' && typeof currentRecord.distance === 'number',
       });
     }
   }
@@ -414,6 +427,7 @@ export function processSlowSequence(currentSlowSequence: FitRecord[], selectedRa
   // Only create a period object if it matches the user's filtering criteria
   if (matchesRange) {
     // Extract distance information to show where in the ride this slow period occurred
+    const hasDistance = typeof startRecord.distance === 'number' && typeof endRecord.distance === 'number';
     const startDistance = startRecord.distance ?? 0;
     const endDistance = endRecord.distance ?? startDistance; // Fallback if no end distance
 
@@ -424,7 +438,8 @@ export function processSlowSequence(currentSlowSequence: FitRecord[], selectedRa
       recordCount: currentSlowSequence.length,  // Number of GPS records in this period
       startDistance: startDistance,        // Distance marker at start of slow period
       endDistance: endDistance,           // Distance marker at end of slow period
-      gpsPoints: convertGpsCoordinates(currentSlowSequence)  // GPS trail during slow period
+      gpsPoints: convertGpsCoordinates(currentSlowSequence),  // GPS trail during slow period
+      hasDistance,
     };
   }
 
