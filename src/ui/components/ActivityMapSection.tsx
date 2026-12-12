@@ -1,6 +1,18 @@
-import { ReactElement } from 'react';
+import { type ReactElement } from 'react';
+import type { SlowPeriod } from '../../types/app-types';
+import { ActivityMap } from './ActivityMap';
 
-export function ActivityMapSection(): ReactElement {
+interface ActivityMapSectionProps {
+  activityRoute: [number, number][];
+  slowPeriods: SlowPeriod[];
+  showOverlays: boolean;
+}
+
+export function ActivityMapSection({
+  activityRoute,
+  slowPeriods,
+  showOverlays,
+}: ActivityMapSectionProps): ReactElement {
   return (
     <section
       id="mapContainer"
@@ -19,7 +31,11 @@ export function ActivityMapSection(): ReactElement {
       </header>
 
       <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-        <div id="activity-map" className="isolate h-[360px] w-full sm:h-[420px] lg:h-[520px]"></div>
+        <ActivityMap
+          activityRoute={activityRoute}
+          slowPeriods={slowPeriods}
+          showOverlays={showOverlays}
+        />
       </div>
     </section>
   );

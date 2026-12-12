@@ -3,6 +3,7 @@ import { SlowPeriod } from '../../types/app-types';
 import { MapLinks, mapLinks } from '../../utils/map-links';
 import { formatDuration, formatPeriodStart, formatTime, periodDurationSeconds } from '../../utils/time-utils';
 import { Icon } from './Icon';
+import { MiniMap } from './MiniMap';
 
 export type PeriodVariantKey = 'gap' | 'faff';
 
@@ -68,7 +69,6 @@ export interface PeriodCardData {
   variantKey: PeriodVariantKey;
   variant: PeriodVariantConfig;
   periodNumber: number;
-  miniMapId: string;
   titleId: string;
   checkboxId: string;
   title: string;
@@ -83,12 +83,12 @@ export interface PeriodCardData {
 interface PeriodCardProps {
   period: SlowPeriod;
   index: number;
+  activityRoute: [number, number][];
 }
 
-export function PeriodCard({ period, index }: PeriodCardProps): ReactElement {
+export function PeriodCard({ period, index, activityRoute }: PeriodCardProps): ReactElement {
   const {
     variant,
-    miniMapId,
     titleId,
     checkboxId,
     title,
@@ -149,51 +149,42 @@ export function PeriodCard({ period, index }: PeriodCardProps): ReactElement {
         </div>
       </header>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
-        <label className={`inline-flex items-center gap-2 text-sm ${variant.checkboxLabelClassName}`} htmlFor={checkboxId}>
-          <input
-            id={checkboxId}
-            type="checkbox"
-            className={`h-4 w-4 rounded text-blue-600 shadow-sm focus:ring-blue-500 accent-blue-600 ${variant.checkboxClassName}`}
-            data-role="full-route-toggle"
-            data-mini-map-id={miniMapId}
-          />
-          Show activity route on map
-        </label>
-
-        {links ? (
-          <nav className="flex items-center gap-4 text-sm">
-            <a
-              href={links.googleMaps}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:underline"
-            >
-              <Icon name="location-dot" spaced={false} className="text-sm" />
-              Google Maps
-            </a>
-            <span className={variant.linkSeparatorClassName}>|</span>
-            <a
-              href={links.streetView}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:underline"
-            >
-              <Icon name="street-view" spaced={false} className="text-sm" />
-              Street View
-            </a>
-          </nav>
-        ) : (
-          <span className={`text-sm ${variant.noGpsClassName}`}>No GPS data</span>
-        )}
-      </div>
-
-      <div className="mt-4">
-        <div
-          id={miniMapId}
-          className={`isolate h-[320px] w-full overflow-hidden rounded-2xl border bg-white ${variant.miniMapBorderClassName}`}
-        ></div>
-      </div>
+      <MiniMap
+        period={period}
+        index={index}
+        route={activityRoute}
+        checkboxId={checkboxId}
+        checkboxLabelClassName={variant.checkboxLabelClassName}
+        checkboxClassName={variant.checkboxClassName}
+        mapBorderClassName={variant.miniMapBorderClassName}
+        toolbarContent={
+          links ? (
+            <nav className="flex items-center gap-4 text-sm">
+              <a
+                href={links.googleMaps}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:underline"
+              >
+                <Icon name="location-dot" spaced={false} className="text-sm" />
+                Google Maps
+              </a>
+              <span className={variant.linkSeparatorClassName}>|</span>
+              <a
+                href={links.streetView}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:underline"
+              >
+                <Icon name="street-view" spaced={false} className="text-sm" />
+                Street View
+              </a>
+            </nav>
+          ) : (
+            <span className={`text-sm ${variant.noGpsClassName}`}>No GPS data</span>
+          )
+        }
+      />
     </section>
   );
 }
@@ -203,7 +194,6 @@ export function buildPeriodCardData(period: SlowPeriod, index: number): PeriodCa
   const variantKey: PeriodVariantKey = isGap ? 'gap' : 'faff';
   const variant = PERIOD_VARIANTS[variantKey];
   const periodNumber = index + 1;
-  const miniMapId = `miniMap${index}`;
   const durationSeconds = periodDurationSeconds(period);
   const startDistanceKm = (period.startDistance / 1000).toFixed(2);
   const endDistanceKm = (period.endDistance / 1000).toFixed(2);
@@ -215,7 +205,6 @@ export function buildPeriodCardData(period: SlowPeriod, index: number): PeriodCa
     variantKey,
     variant,
     periodNumber,
-    miniMapId,
     titleId: `${variant.titleIdPrefix}-${periodNumber}-title`,
     checkboxId: `${variant.checkboxIdPrefix}-${periodNumber}`,
     title: `${variant.titlePrefix} ${periodNumber}`,

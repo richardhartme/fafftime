@@ -5,8 +5,10 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FitData } from '../types/app-types';
 import { GITHUB_REPO_URL } from '../utils/constants';
+import { SEMICIRCLE_TO_DEGREES } from '../utils/gps-utils';
 import { decodeFitFile } from '../core/fit-parser';
 import { trackExampleFileLoaded, trackFitFileParsed } from '../utils/analytics';
+import { createMockLeaflet } from './test-helpers/mock-leaflet';
 import App from './App';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,13 +26,11 @@ vi.mock('../utils/analytics', () => ({
   trackExampleFileLoaded: vi.fn(),
 }));
 
-vi.mock('./hooks/useMapManager', () => ({
-  useMapManager: vi.fn(),
-}));
-
 const mockedDecodeFitFile = vi.mocked(decodeFitFile);
 const mockedTrackFitFileParsed = vi.mocked(trackFitFileParsed);
 const mockedTrackExampleFileLoaded = vi.mocked(trackExampleFileLoaded);
+
+const toSemicircle = (degrees: number): number => Math.round(degrees / SEMICIRCLE_TO_DEGREES);
 
 function createSampleFitData(): FitData {
   return {
@@ -52,6 +52,49 @@ function createSampleFitData(): FitData {
         timestamp: new Date('2025-01-01T11:00:00Z'),
         speed: 6,
         distance: 25000,
+      },
+    ],
+  };
+}
+
+function createGpsFitDataWithSlowPeriod(baseLat: number, baseLng: number): FitData {
+  return {
+    sessionMesgs: [
+      {
+        startTime: new Date('2025-01-01T10:00:00Z'),
+        totalElapsedTime: 1800,
+        totalTimerTime: 1800,
+        totalDistance: 10000,
+      },
+    ],
+    recordMesgs: [
+      {
+        timestamp: new Date('2025-01-01T10:00:00Z'),
+        speed: 6,
+        distance: 0,
+        positionLat: toSemicircle(baseLat),
+        positionLong: toSemicircle(baseLng),
+      },
+      {
+        timestamp: new Date('2025-01-01T10:05:00Z'),
+        speed: 0.1,
+        distance: 3000,
+        positionLat: toSemicircle(baseLat + 0.01),
+        positionLong: toSemicircle(baseLng + 0.01),
+      },
+      {
+        timestamp: new Date('2025-01-01T10:15:00Z'),
+        speed: 0.1,
+        distance: 3010,
+        positionLat: toSemicircle(baseLat + 0.011),
+        positionLong: toSemicircle(baseLng + 0.011),
+      },
+      {
+        timestamp: new Date('2025-01-01T10:30:00Z'),
+        speed: 6,
+        distance: 10000,
+        positionLat: toSemicircle(baseLat + 0.05),
+        positionLong: toSemicircle(baseLng + 0.05),
       },
     ],
   };
@@ -87,6 +130,7 @@ describe('App', () => {
       root.unmount();
     });
     container.remove();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -336,5 +380,89 @@ describe('App', () => {
 
     expect(within(container).queryByText('Analysing your FIT file...')).not.toBeInTheDocument();
     expect(within(container).getByText('second.fit')).toBeInTheDocument();
+  });
+
+  it('destroys old maps when returning to hero and mounts fresh working maps on the new containers (Issue #5)', async () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+
+    mockedDecodeFitFile
+      .mockResolvedValueOnce(createGpsFitDataWithSlowPeriod(51.5, -0.1))
+      .mockResolvedValueOnce(createGpsFitDataWithSlowPeriod(52.5, -1.5));
+
+    act(() => {
+      root.render(<App />);
+    });
+
+    // Load first file with GPS + slow period -> mounts ActivityMap + MiniMap
+    const firstHeroInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      selectFileOnInput(firstHeroInput, new File([new Uint8Array([1])], 'ride-1.fit'));
+    });
+
+    expect(rig.maps).toHaveLength(2);
+    const firstActivityMap = rig.maps[0];
+    const firstMiniMap = rig.maps[1];
+    expect(document.body.contains(firstActivityMap.container as HTMLElement)).toBe(true);
+    expect(document.body.contains(firstMiniMap.container as HTMLElement)).toBe(true);
+
+    // Return to HeroSection via logo -> old maps are cleanly destroyed
+    act(() => {
+      fireEvent.click(within(container).getByRole('button', { name: /fafftime/i }));
+    });
+
+    expect(firstActivityMap.off).toHaveBeenCalledTimes(1);
+    expect(firstActivityMap.remove).toHaveBeenCalledTimes(1);
+    expect(firstMiniMap.off).toHaveBeenCalledTimes(1);
+    expect(firstMiniMap.remove).toHaveBeenCalledTimes(1);
+
+    // Load second file -> mounts fresh ActivityMap + MiniMap on new attached DOM nodes
+    const secondHeroInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      selectFileOnInput(secondHeroInput, new File([new Uint8Array([2])], 'ride-2.fit'));
+    });
+
+    expect(rig.maps).toHaveLength(4);
+    const secondActivityMap = rig.maps[2];
+    const secondMiniMap = rig.maps[3];
+    expect(secondActivityMap.container).not.toBe(firstActivityMap.container);
+    expect(document.body.contains(secondActivityMap.container as HTMLElement)).toBe(true);
+    expect(document.body.contains(secondMiniMap.container as HTMLElement)).toBe(true);
+    expect(secondActivityMap.removed).toBe(false);
+    expect(secondMiniMap.removed).toBe(false);
+  });
+
+  it('destroys the previous activity map when loading a no-GPS file after a GPS file', async () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+
+    mockedDecodeFitFile
+      .mockResolvedValueOnce(createGpsFitDataWithSlowPeriod(51.5, -0.1))
+      .mockResolvedValueOnce(createSampleFitData());
+
+    act(() => {
+      root.render(<App />);
+    });
+
+    const heroInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      selectFileOnInput(heroInput, new File([new Uint8Array([1])], 'gps.fit'));
+    });
+
+    expect(rig.maps).toHaveLength(2);
+    const gpsActivityMap = rig.maps[0];
+
+    act(() => {
+      fireEvent.click(within(container).getByRole('button', { name: /analyse another fit file/i }));
+    });
+
+    const sidebarInput = container.querySelector('#fit-file') as HTMLInputElement;
+    await act(async () => {
+      selectFileOnInput(sidebarInput, new File([new Uint8Array([2])], 'no-gps.fit'));
+    });
+
+    expect(gpsActivityMap.off).toHaveBeenCalledTimes(1);
+    expect(gpsActivityMap.remove).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('#activity-map')?.textContent).toMatch(/no gps data/i);
   });
 });
