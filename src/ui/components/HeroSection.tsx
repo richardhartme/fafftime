@@ -1,13 +1,16 @@
 import { type ChangeEvent, type MouseEvent, type ReactElement, useRef } from 'react';
 import logoImage from '../../assets/images/logo.png';
+import { FEEDBACK_MAILTO_URL, GITHUB_REPO_URL } from '../../utils/constants';
+import { ErrorBanner } from './ErrorBanner';
 
 interface HeroSectionProps {
   onFileSelected: (file: File) => Promise<void> | void;
   onExampleLoad: () => Promise<void> | void;
   isLoading: boolean;
+  error?: string | null;
 }
 
-export function HeroSection({ onFileSelected, onExampleLoad, isLoading }: HeroSectionProps): ReactElement {
+export function HeroSection({ onFileSelected, onExampleLoad, isLoading, error }: HeroSectionProps): ReactElement {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileInputChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -53,10 +56,10 @@ export function HeroSection({ onFileSelected, onExampleLoad, isLoading }: HeroSe
             <span className="text-xl font-semibold text-slate-900 tracking-tight">FaffTime</span>
           </div>
           <div className="hidden sm:flex items-center gap-8">
-            <a href="https://github.com/Hates/fafftime" target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors">
+            <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors">
               GitHub
             </a>
-            <a href="mailto:info@fafftime.com?subject=Faff%20Time%20Feedback" className="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors">
+            <a href={FEEDBACK_MAILTO_URL} className="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors">
               Feedback
             </a>
           </div>
@@ -127,6 +130,10 @@ export function HeroSection({ onFileSelected, onExampleLoad, isLoading }: HeroSe
               View Example Analysis
             </button>
           </div>
+
+          {error && (
+            <ErrorBanner message={error} className="mt-6 max-w-xl mx-auto text-left" />
+          )}
 
           {/* Trust indicators */}
           <p className="mt-6 text-xs text-slate-400">

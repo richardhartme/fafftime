@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useState } from 'react';
 import { ParsedFileState } from '../../types/app-types';
 import { FileDropzone } from './FileDropzone';
 import { Icon } from './Icon';
@@ -11,22 +11,14 @@ interface UploadPanelProps {
 }
 
 export function UploadPanel({ parsedFile, onFileSelected, onExampleLoad, isLoading }: UploadPanelProps): ReactElement {
-  const [isDropzoneOpen, setIsDropzoneOpen] = useState<boolean>(() => !parsedFile);
-
-  useEffect(() => {
-    if (!parsedFile) {
-      setIsDropzoneOpen(true);
-      return;
-    }
-
-    setIsDropzoneOpen(false);
-  }, [parsedFile]);
+  const [reopenForFile, setReopenForFile] = useState<ParsedFileState | null>(null);
+  const isDropzoneOpen = !parsedFile || reopenForFile === parsedFile;
 
   const handleAnalyseAnotherClick = () => {
-    setIsDropzoneOpen(true);
+    setReopenForFile(parsedFile);
   };
 
-  if (!parsedFile || isDropzoneOpen) {
+  if (isDropzoneOpen) {
     return (
       <FileDropzone
         onFileSelected={onFileSelected}

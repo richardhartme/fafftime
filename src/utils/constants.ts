@@ -50,3 +50,6 @@ export const MERGE_DISTANCE_OPTIONS: { value: number; label: string }[] = [
 export const MAX_MERGE_ROUTE_DISTANCE_METERS = 2000;
 
 export const DEFAULT_SELECTED_RANGES: TimeRange[] = TIME_RANGES.map(range => range.id);
+
+export const GITHUB_REPO_URL = 'https://github.com/Hates/fafftime';
+export const FEEDBACK_MAILTO_URL = 'mailto:info@fafftime.com?subject=Faff%20Time%20Feedback';

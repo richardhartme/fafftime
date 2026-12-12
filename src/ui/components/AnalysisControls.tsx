@@ -17,7 +17,6 @@ export interface MergeDistanceOption {
 }
 
 interface AnalysisControlsProps {
-  isVisible: boolean;
   rangeOptions: RangeOption[];
   selectedRanges: TimeRange[];
   onToggleRange: (range: TimeRange) => void;
@@ -32,7 +31,6 @@ interface AnalysisControlsProps {
 }
 
 export function AnalysisControls({
-  isVisible,
   rangeOptions,
   selectedRanges,
   onToggleRange,
@@ -53,17 +51,12 @@ export function AnalysisControls({
     onMergeDistanceChange(parseInt(event.target.value, 10));
   };
 
-  const visibilityClass = isVisible ? 'block' : 'hidden';
-  const sectionClassName = [
-    'rounded-2xl border border-zinc-200 bg-white/80 p-5 shadow-sm backdrop-blur',
-    visibilityClass,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   return (
     <div className="w-full">
-      <section id="analysisControls" className={sectionClassName}>
+      <section
+        id="analysisControls"
+        className="rounded-2xl border border-zinc-200 bg-white/80 p-5 shadow-sm backdrop-blur"
+      >
         <h2 className="text-lg font-semibold tracking-tight text-zinc-900">
           Analysis Settings
         </h2>
