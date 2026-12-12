@@ -63,7 +63,8 @@ export function buildAnalysisResult(
   fileName: string,
   selectedRanges: TimeRange[],
   gapThreshold: number,
-  mergeDistanceMeters: number = DEFAULT_MERGE_DISTANCE_METERS
+  mergeDistanceMeters: number = DEFAULT_MERGE_DISTANCE_METERS,
+  precomputedActivityRoute?: [number, number][]
 ): AnalysisResult {
   const sessions = fitData.sessionMesgs || [];
   const records = fitData.recordMesgs || [];
@@ -76,7 +77,7 @@ export function buildAnalysisResult(
     timestampGaps,
     mergeDistanceMeters
   );
-  const activityRoute = convertGpsCoordinates(records);
+  const activityRoute = precomputedActivityRoute ?? convertGpsCoordinates(records);
   const stats = calculateSlowPeriodStatistics(slowPeriods, selectedRanges);
   const selectedRangeText = selectedRanges.length > 0 ? getSelectedRangeText(selectedRanges) : 'None selected';
 

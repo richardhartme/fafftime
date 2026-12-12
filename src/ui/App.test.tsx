@@ -563,4 +563,42 @@ describe('App', () => {
     expect(within(container).queryByRole('alert')).not.toBeInTheDocument();
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
+
+  it('preserves ActivityMap zoom and route layer when changing Merge Nearby Stops or other analysis controls', async () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+    mockedDecodeFitFile.mockResolvedValueOnce(createGpsFitDataWithSlowPeriod(51.5, -0.1));
+
+    act(() => {
+      root.render(<App />);
+    });
+
+    const heroInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      selectFileOnInput(heroInput, new File([new Uint8Array([1])], 'ride.fit'));
+    });
+
+    expect(rig.maps.length).toBeGreaterThanOrEqual(1);
+    const activityMap = rig.maps[0];
+    expect(activityMap.setView).toHaveBeenCalledTimes(1);
+    expect(activityMap.fitBounds).toHaveBeenCalledTimes(1);
+
+    const mergeDistanceSelect = container.querySelector('#merge-distance') as HTMLSelectElement;
+    act(() => {
+      fireEvent.change(mergeDistanceSelect, { target: { value: '250' } });
+    });
+
+    const gapThresholdSelect = container.querySelector('#gap-threshold') as HTMLSelectElement;
+    act(() => {
+      fireEvent.change(gapThresholdSelect, { target: { value: '300000' } });
+    });
+
+    const rangeCheckbox = container.querySelector('#threshold-2to5') as HTMLInputElement;
+    act(() => {
+      fireEvent.click(rangeCheckbox);
+    });
+
+    expect(activityMap.setView).toHaveBeenCalledTimes(1);
+    expect(activityMap.fitBounds).toHaveBeenCalledTimes(1);
+  });
 });

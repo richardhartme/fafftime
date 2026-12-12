@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { buildAnalysisResult } from '../../core/analysis';
 import { AnalysisResult } from '../../types/analysis';
 import { ParsedFileState, TimeRange } from '../../types/app-types';
+import { convertGpsCoordinates } from '../../utils/gps-utils';
 
 interface UseAnalysisResultParams {
   parsedFile: ParsedFileState | null;
@@ -21,6 +22,11 @@ export function useAnalysisResult({
   gapThreshold,
   mergeDistanceMeters,
 }: UseAnalysisResultParams): UseAnalysisResultReturn {
+  const activityRoute = useMemo<[number, number][] | undefined>(
+    () => (parsedFile ? convertGpsCoordinates(parsedFile.fitData.recordMesgs || []) : undefined),
+    [parsedFile]
+  );
+
   return useMemo(() => {
     if (!parsedFile) {
       return { analysisResult: null, analysisError: null };
@@ -32,7 +38,8 @@ export function useAnalysisResult({
         parsedFile.fileName,
         selectedRanges,
         gapThreshold,
-        mergeDistanceMeters
+        mergeDistanceMeters,
+        activityRoute
       );
       return { analysisResult, analysisError: null };
     } catch (error) {
@@ -42,5 +49,5 @@ export function useAnalysisResult({
         analysisError: error instanceof Error ? error.message : 'Unknown analysis error',
       };
     }
-  }, [parsedFile, selectedRanges, gapThreshold, mergeDistanceMeters]);
+  }, [parsedFile, selectedRanges, gapThreshold, mergeDistanceMeters, activityRoute]);
 }
