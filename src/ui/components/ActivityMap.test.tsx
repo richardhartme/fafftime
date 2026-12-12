@@ -266,6 +266,163 @@ describe('ActivityMap', () => {
     }
   });
 
+  it('starts with an empty overlay layer when showOverlays is initially false and adds overlays when enabled', () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+    const route: [number, number][] = [
+      [51.5, -0.1],
+      [51.6, -0.2],
+    ];
+    const periods: SlowPeriod[] = [createFaffPeriod(), createGapPeriod()];
+
+    act(() => {
+      root.render(<ActivityMap activityRoute={route} slowPeriods={periods} showOverlays={false} />);
+    });
+
+    const overlayGroup = rig.layerGroups[1];
+    expect(overlayGroup.layers).toHaveLength(0);
+
+    act(() => {
+      root.render(<ActivityMap activityRoute={route} slowPeriods={periods} showOverlays={true} />);
+    });
+
+    expect(rig.maps).toHaveLength(1);
+    expect(overlayGroup.layers).toHaveLength(4);
+  });
+
+  it('replaces overlay layers without leaking or touching routeLayer when slowPeriods updates while mounted', () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+    const route: [number, number][] = [
+      [51.5, -0.1],
+      [51.6, -0.2],
+    ];
+
+    act(() => {
+      root.render(
+        <ActivityMap
+          activityRoute={route}
+          slowPeriods={[createFaffPeriod(), createGapPeriod()]}
+          showOverlays={true}
+        />
+      );
+    });
+
+    const routeGroup = rig.layerGroups[0];
+    const overlayGroup = rig.layerGroups[1];
+    expect(routeGroup.clearLayers).toHaveBeenCalledTimes(1);
+    expect(overlayGroup.layers).toHaveLength(4);
+
+    // Filter changes to leave only a single gap period
+    act(() => {
+      root.render(
+        <ActivityMap activityRoute={route} slowPeriods={[createGapPeriod()]} showOverlays={true} />
+      );
+    });
+
+    expect(rig.maps).toHaveLength(1);
+    expect(routeGroup.clearLayers).toHaveBeenCalledTimes(1);
+    expect(overlayGroup.clearLayers).toHaveBeenCalledTimes(2);
+    expect(overlayGroup.layers).toHaveLength(2); // 1 gap marker + 1 gap dashed polyline
+    const marker = overlayGroup.layers.find(layer => layer.kind === 'marker');
+    expect(marker?.kind === 'marker' && marker.popup).toContain('Recording Gap 1');
+  });
+
+  it('clears and updates both route and overlay layers without leaking when loading a new ride while mounted', () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+
+    act(() => {
+      root.render(
+        <ActivityMap
+          activityRoute={[
+            [51.5, -0.1],
+            [51.6, -0.2],
+          ]}
+          slowPeriods={[createFaffPeriod()]}
+          showOverlays={true}
+        />
+      );
+    });
+
+    const routeGroup = rig.layerGroups[0];
+    const overlayGroup = rig.layerGroups[1];
+    expect(routeGroup.layers).toHaveLength(3);
+    expect(overlayGroup.layers).toHaveLength(2);
+
+    const newRoute: [number, number][] = [
+      [53.0, -2.0],
+      [53.1, -2.1],
+    ];
+
+    act(() => {
+      root.render(
+        <ActivityMap
+          activityRoute={newRoute}
+          slowPeriods={[createGapPeriod()]}
+          showOverlays={true}
+        />
+      );
+    });
+
+    expect(rig.maps).toHaveLength(1);
+    expect(routeGroup.clearLayers).toHaveBeenCalledTimes(2);
+    expect(overlayGroup.clearLayers).toHaveBeenCalledTimes(2);
+    expect(routeGroup.layers).toHaveLength(3);
+    expect(overlayGroup.layers).toHaveLength(2);
+
+    const routePolyline = routeGroup.layers[0];
+    expect(routePolyline.kind).toBe('polyline');
+    if (routePolyline.kind === 'polyline') {
+      expect(routePolyline.points).toEqual(newRoute);
+      expect(rig.maps[0].fitBounds).toHaveBeenLastCalledWith(routePolyline.bounds, { padding: [10, 10] });
+    }
+  });
+
+  it('handles partial and missing GPS edge cases for slow period and recording gap overlays', () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+    const route: [number, number][] = [
+      [51.5, -0.1],
+      [51.6, -0.2],
+    ];
+
+    const startOnlyGap = createGapPeriod();
+    startOnlyGap.gapData = { ...startOnlyGap.gapData!, endGpsPoint: null };
+
+    const endOnlyGap = createGapPeriod();
+    endOnlyGap.gapData = { ...endOnlyGap.gapData!, startGpsPoint: null };
+
+    const gapWithoutData = createGapPeriod({ gapData: undefined });
+    const singlePointFaff = createFaffPeriod({ gpsPoints: [[51.55, -0.15]] });
+    const noGpsFaff = createFaffPeriod({ gpsPoints: [] });
+
+    act(() => {
+      root.render(
+        <ActivityMap
+          activityRoute={route}
+          slowPeriods={[startOnlyGap, endOnlyGap, gapWithoutData, singlePointFaff, noGpsFaff]}
+          showOverlays={true}
+        />
+      );
+    });
+
+    const overlayGroup = rig.layerGroups[1];
+    // Only startOnlyGap (1 marker, no dashed line) and singlePointFaff (1 marker, no polyline) render
+    expect(overlayGroup.layers).toHaveLength(2);
+    expect(overlayGroup.layers.every(layer => layer.kind === 'marker')).toBe(true);
+
+    const [gapMarker, faffMarker] = overlayGroup.layers;
+    if (gapMarker.kind === 'marker') {
+      expect(gapMarker.point).toEqual([51.52, -0.12]);
+      expect(gapMarker.popup).toContain('Recording Gap 1');
+    }
+    if (faffMarker.kind === 'marker') {
+      expect(faffMarker.point).toEqual([51.55, -0.15]);
+      expect(faffMarker.popup).toContain('Slow Period 4');
+    }
+  });
+
   it('destroys the Leaflet map on unmount and mounts a new map on remount', () => {
     const rig = createMockLeaflet();
     vi.stubGlobal('L', rig.leaflet);

@@ -201,6 +201,67 @@ describe('MiniMap', () => {
     expect(rig.decorators).toHaveLength(0);
   });
 
+  it('adds and removes full-route chevrons with matching arrowHead styling without disturbing periodLayer', () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+
+    act(() => {
+      root.render(<MiniMap period={createFaffPeriod()} index={0} route={SAMPLE_ROUTE} />);
+    });
+
+    const periodLayer = rig.layerGroups[0];
+    const fullRouteLayer = rig.layerGroups[1];
+    expect(periodLayer.clearLayers).toHaveBeenCalledTimes(1);
+    expect(periodLayer.layers).toHaveLength(3);
+
+    const toggle = within(container).getByRole('checkbox', { name: /show activity route on map/i });
+
+    act(() => {
+      fireEvent.click(toggle);
+    });
+
+    expect(periodLayer.clearLayers).toHaveBeenCalledTimes(1);
+    expect(periodLayer.layers).toHaveLength(3);
+    expect(fullRouteLayer.layers).toHaveLength(2);
+    expect(rig.arrowHeadCalls).toEqual([
+      {
+        pixelSize: 10,
+        polygon: false,
+        pathOptions: {
+          color: 'red',
+          weight: 3,
+          opacity: 0.6,
+        },
+      },
+    ]);
+
+    // Update route while full-route overlay is active -> replaces without leaking old layers
+    const updatedRoute: [number, number][] = [
+      [52.0, -1.0],
+      [52.1, -1.1],
+    ];
+
+    act(() => {
+      root.render(<MiniMap period={createFaffPeriod()} index={0} route={updatedRoute} />);
+    });
+
+    expect(fullRouteLayer.layers).toHaveLength(2);
+    const updatedLine = fullRouteLayer.layers[0];
+    expect(updatedLine.kind).toBe('polyline');
+    if (updatedLine.kind === 'polyline') {
+      expect(updatedLine.points).toEqual(updatedRoute);
+    }
+
+    // Shrink route below 2 points -> disables and unchecks toggle, clears fullRouteLayer
+    act(() => {
+      root.render(<MiniMap period={createFaffPeriod()} index={0} route={[[52.0, -1.0]]} />);
+    });
+
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toBeChecked();
+    expect(fullRouteLayer.layers).toHaveLength(0);
+  });
+
   it('plots single-point and dual-point recording gaps with expected labels, popups, and bounds', () => {
     const rig = createMockLeaflet();
     vi.stubGlobal('L', rig.leaflet);
@@ -228,7 +289,29 @@ describe('MiniMap', () => {
       root.render(<MiniMap period={createGapPeriod()} index={2} route={SAMPLE_ROUTE} />);
     });
     const periodLayer = rig.layerGroups[0];
+    expect(periodLayer.clearLayers).toHaveBeenCalledTimes(3);
     expect(periodLayer.layers).toHaveLength(3); // Stop marker, Resume marker, dashed polyline
+    const [stopMarker, resumeMarker, gapPolyline] = periodLayer.layers;
+    if (stopMarker.kind === 'marker') {
+      expect(stopMarker.point).toEqual([51.52, -0.12]);
+      expect(stopMarker.popup).toBe('Recording Gap 3 - Recording stopped');
+    }
+    if (resumeMarker.kind === 'marker') {
+      expect(resumeMarker.point).toEqual([51.53, -0.13]);
+      expect(resumeMarker.popup).toBe('Recording Gap 3 - Recording resumed');
+    }
+    if (gapPolyline.kind === 'polyline') {
+      expect(gapPolyline.points).toEqual([
+        [51.52, -0.12],
+        [51.53, -0.13],
+      ]);
+      expect(gapPolyline.options).toMatchObject({
+        color: '#dc3545',
+        weight: 4,
+        opacity: 0.7,
+        dashArray: '10, 10',
+      });
+    }
     expect(rig.maps[0].fitBounds).toHaveBeenCalledWith(
       {
         points: [
@@ -238,6 +321,55 @@ describe('MiniMap', () => {
       },
       { padding: [20, 20] }
     );
+  });
+
+  it('destroys and recreates the mini-map cleanly when period transitions between GPS and no-GPS', () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+
+    act(() => {
+      root.render(<MiniMap period={createFaffPeriod()} index={0} route={SAMPLE_ROUTE} />);
+    });
+
+    expect(rig.maps).toHaveLength(1);
+
+    act(() => {
+      root.render(<MiniMap period={createFaffPeriod({ gpsPoints: [] })} index={0} route={SAMPLE_ROUTE} />);
+    });
+
+    expect(rig.maps[0].off).toHaveBeenCalledTimes(1);
+    expect(rig.maps[0].remove).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('No GPS data for this period');
+
+    act(() => {
+      root.render(<MiniMap period={createGapPeriod()} index={0} route={SAMPLE_ROUTE} />);
+    });
+
+    expect(rig.maps).toHaveLength(2);
+    expect(rig.maps[1].removed).toBe(false);
+  });
+
+  it('uses custom checkboxId and renders toolbarContent alongside the full-route checkbox', () => {
+    const rig = createMockLeaflet();
+    vi.stubGlobal('L', rig.leaflet);
+
+    act(() => {
+      root.render(
+        <MiniMap
+          period={createFaffPeriod()}
+          index={4}
+          route={SAMPLE_ROUTE}
+          checkboxId="custom-route-checkbox"
+          toolbarContent={<a href="https://example.com/map">External Link</a>}
+        />
+      );
+    });
+
+    expect(within(container).getByRole('checkbox', { name: /show activity route on map/i })).toHaveAttribute(
+      'id',
+      'custom-route-checkbox'
+    );
+    expect(within(container).getByRole('link', { name: 'External Link' })).toBeInTheDocument();
   });
 
   it('plots single-point and multi-point slow periods with expected markers and bounds', () => {
